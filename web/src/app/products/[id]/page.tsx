@@ -85,6 +85,14 @@ type ProductDetailPageProps = {
     performance?: string;
     sku?: string;
     tab?: string;
+    // 主图方案 / 图片草稿生成的结果参数，路由重定向后由页面显式提示。
+    image?: string;
+    mainImagePlans?: string;
+    // 投放建议确认结果，失败时带后端原因。
+    adConfirm?: string;
+    adReason?: string;
+    // 短视频脚本生成的结果参数，避免点了「生成脚本」后没有任何反馈。
+    videoScripts?: string;
   }>;
 };
 
@@ -665,8 +673,37 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
 
           {latestAdRecommendation ? (
             <div className="mt-5 grid gap-4">
-              <div className="rounded-md border border-emerald-100 bg-emerald-50 p-4">
-                <p className="text-xs font-medium text-emerald-700">
+              <AdConfirmAlert
+                status={resolvedSearchParams?.adConfirm}
+                reason={resolvedSearchParams?.adReason}
+              />
+              <p className="text-xs text-slate-500">
+                共 {product.ad_recommendations.length} 条投放建议，已人工确认{" "}
+                {
+                  product.ad_recommendations.filter(
+                    (item) => item.confirmation_status === "confirmed",
+                  ).length
+                }{" "}
+                条；下方展示的是最新一条（#{latestAdRecommendation.id}）。
+              </p>
+              <div
+                className={`rounded-md border p-4 ${
+                  latestAdRecommendation.confirmation_status === "confirmed"
+                    ? "border-emerald-100 bg-emerald-50"
+                    : latestAdRecommendation.confirmation_status === "rejected"
+                      ? "border-slate-200 bg-slate-50"
+                      : "border-amber-100 bg-amber-50"
+                }`}
+              >
+                <p
+                  className={`text-xs font-medium ${
+                    latestAdRecommendation.confirmation_status === "confirmed"
+                      ? "text-emerald-700"
+                      : latestAdRecommendation.confirmation_status === "rejected"
+                        ? "text-slate-600"
+                        : "text-amber-700"
+                  }`}
+                >
                   {latestAdRecommendation.source === "llm" ? "LLM 生成" : "规则生成"}
                 </p>
                 <p className="mt-2 text-sm leading-6 text-slate-800">{latestAdRecommendation.summary}</p>
@@ -1096,7 +1133,26 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
               <span className="rounded-md bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
                 {videoScripts.length > 0 ? `最近 ${videoScripts.length} 条脚本` : "待生成"}
               </span>
-              <form action={`/products/${product.id}/creative-plans/video-scripts/generate`} method="post">
+              <form
+                action={`/products/${product.id}/creative-plans/video-scripts/generate`}
+                method="post"
+                className="flex flex-wrap items-center gap-3"
+              >
+                <div className="inline-flex h-10 items-center rounded-md border border-slate-200 bg-white">
+                  <span className="pl-3 text-xs font-medium text-slate-500">成片时长</span>
+                  <input
+                    type="number"
+                    name="duration_seconds"
+                    min={4}
+                    max={15}
+                    step={1}
+                    defaultValue={10}
+                    aria-label="成片时长（秒）"
+                    title="4–15 秒；旧模型仅支持 6/10 秒"
+                    className="w-14 border-0 bg-transparent px-2 text-center text-sm text-slate-900 focus:outline-none"
+                  />
+                  <span className="pr-3 text-xs text-slate-500">秒</span>
+                </div>
                 <button
                   type="submit"
                   className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-slate-950 px-4 text-sm font-semibold text-white transition hover:bg-slate-800"
@@ -1107,6 +1163,8 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
               </form>
             </div>
           </div>
+
+          <VideoScriptAlert status={resolvedSearchParams?.videoScripts} />
 
           {videoScripts.length === 0 ? (
             <div className="mt-5 rounded-md border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500">
@@ -1231,6 +1289,8 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
 
         {activeTab === "main-images" ? (
         <section className="rounded-md border border-slate-200 bg-white p-6">
+          <MainImagePlanAlert status={resolvedSearchParams?.mainImagePlans} />
+          <MainImageDraftAlert status={resolvedSearchParams?.image} />
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold">主图方案</h2>
@@ -1756,6 +1816,94 @@ function PromotionLinkCreateForm({ canEdit, productId }: { canEdit: boolean; pro
 }
 
 /** 渲染 AssetsSyncAlert 组件，集中展示素材sync提示所需的数据、状态和操作入口。 */
+/** 主图方案生成结果：成功只回重定向参数，页面不提示就等于「点了没反应」。 */
+function MainImagePlanAlert({ status }: { status?: string }) {
+  if (status === "generated") {
+    return (
+      <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+        已生成新的主图方案。下一步点方案里的「生成图片草稿」，由图片模型出图。
+      </div>
+    );
+  }
+
+  if (status === "failed") {
+    return (
+      <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+        主图方案生成失败：请检查「设置 → 文本模型」是否可用，或稍后重试。
+      </div>
+    );
+  }
+
+  return null;
+}
+
+/** 短视频脚本生成结果提示。 */
+function VideoScriptAlert({ status }: { status?: string }) {
+  if (status === "generated") {
+    return (
+      <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+        已生成新的短视频脚本，分镜总时长与所选成片时长一致。
+      </div>
+    );
+  }
+
+  if (status === "failed") {
+    return (
+      <div className="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+        短视频脚本生成失败：请检查「设置 → 文本模型」是否可用，或稍后重试。
+      </div>
+    );
+  }
+
+  return null;
+}
+
+/** 图片草稿生成结果提示。 */
+function MainImageDraftAlert({ status }: { status?: string }) {
+  if (status === "saved") {
+    return (
+      <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+        已提交图片生成任务，页面会自动刷新；完成后可在方案下方和「素材库」查看。
+      </div>
+    );
+  }
+
+  if (status === "failed") {
+    return (
+      <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+        图片草稿生成失败：请检查「设置 → 图片模型」的 Provider、模型 ID 与 API Key。
+      </div>
+    );
+  }
+
+  return null;
+}
+
+/** 投放建议确认结果提示；失败时必须显示后端原因，否则用户会以为点击没生效。 */
+function AdConfirmAlert({ status, reason }: { status?: string; reason?: string }) {
+  if (status !== "ok" && status !== "error") {
+    return null;
+  }
+
+  const ok = status === "ok";
+  return (
+    <div id="ad-confirm-status" className="scroll-mt-6">
+      <div
+        className={`rounded-md border px-3 py-2 text-sm ${
+          ok
+            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+            : "border-rose-200 bg-rose-50 text-rose-700"
+        }`}
+      >
+        {ok
+          ? "确认结果已保存，可以继续生成或调整投放实验。"
+          : `确认失败：${reason || "后端未返回具体原因，请检查当前账号是否有投放确认权限。"}`}
+      </div>
+    </div>
+  );
+}
+
+/** 渲染 AssetsSyncAlert 组件，集中展示资产同步alert所需的数据、状态和操作入口。 */
 function AssetsSyncAlert({ status }: { status?: string }) {
   if (status === "synced") {
     return (

@@ -19,7 +19,25 @@ export async function POST(request: Request) {
     }),
   });
 
+  const reason = response.ok ? "" : await failureReason(response);
   revalidatePath("/settings");
-  redirect(`/settings?user=${response.ok ? "created" : "failed"}`);
+  const params = new URLSearchParams({ user: response.ok ? "created" : "failed" });
+  if (reason) {
+    params.set("user_reason", reason);
+  }
+  redirect(`/settings?${params.toString()}#user-create-status`);
+}
+
+/** 读取后端错误体里的 detail，截断到 200 字符，供页面直接展示可定位的原因。 */
+async function failureReason(response: Response): Promise<string> {
+  try {
+    const payload = (await response.json()) as { detail?: unknown };
+    if (typeof payload?.detail === "string") {
+      return payload.detail.trim().slice(0, 200);
+    }
+  } catch {
+    // 非 JSON 错误页不阻塞流程，页面会退回到通用提示。
+  }
+  return "";
 }
 

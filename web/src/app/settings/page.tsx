@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { ModelSelect } from "@/components/model-select";
 import { getCurrentUser, getModelSettings, getUsers } from "@/lib/api";
 import { getAuthToken } from "@/lib/session";
 import type { UserAccount } from "@/types";
@@ -29,11 +30,18 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   // 用户列表只有具备管理权限时才请求，避免只读/普通运营账号看到成员管理数据。
   const [settings, users] = await Promise.all([getModelSettings(), canManageUsers ? getUsers() : Promise.resolve([])]);
   const params = (await searchParams) ?? {};
-  const saveStatus = scalar(params.save);
+  // save 只认 ok/error，其他值一律视为无提示，避免脏参数把页面带成误报。
+  const saveStatus = normalizeSaveStatus(scalar(params.save));
+  const saveReason = (scalar(params.reason) ?? "").trim().slice(0, 200);
+  // 保存时间取服务端渲染时刻并固定北京时间，避免服务器时区不同导致文案漂移。
+  const savedAt = saveStatus === "ok" ? formatSavedAt() : "";
   const testStatus = scalar(params.status);
   const testTarget = scalar(params.test);
   const testMessage = scalar(params.message);
   const userStatus = scalar(params.user);
+  // 用户创建失败同样要能定位原因，不能只显示「请检查邮箱是否重复」；
+  // 用独立参数名，避免和保存失败的 reason 互相串。
+  const userReason = (scalar(params.user_reason) ?? "").trim().slice(0, 200);
 
   if (!settings) {
     return (
@@ -78,29 +86,6 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           </div>
         </header>
 
-        {saveStatus ? (
-          <Notice
-            ok={saveStatus === "ok"}
-            message={saveStatus === "ok" ? "配置已保存，下一次调用会使用新模型。" : "配置保存失败。"}
-          />
-        ) : null}
-
-        {testStatus ? (
-          <Notice
-            ok={testStatus === "ok"}
-            message={`${testTargetLabel(testTarget)}测试${
-              testStatus === "ok" ? "通过" : "失败"
-            }：${testMessage || "-"}`}
-          />
-        ) : null}
-
-        {userStatus ? (
-          <Notice
-            ok={userStatus === "created"}
-            message={userStatus === "created" ? "用户已创建。" : "用户创建失败，请检查邮箱是否重复。"}
-          />
-        ) : null}
-
         <form
           id="model-settings-form"
           action="/settings/update"
@@ -121,11 +106,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                 defaultValue={settings.text.base_url}
                 placeholder="https://api.deepseek.com"
               />
-              <TextInput
-                label="Model"
-                name="text_model"
-                defaultValue={settings.text.model}
-                placeholder="deepseek-v4-pro"
+              {/* 模型改为下拉 + 自定义兜底，避免手打 ID 出错；提交字段名保持不变。 */}
+              <ModelSelect
+                kind="text"
+                modelName="text_model"
+                defaultModel={settings.text.model}
               />
               <SecretInput
                 label="API Key"
@@ -143,23 +128,19 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               tone="bg-emerald-600"
             />
             <div className="mt-5 space-y-4">
-              <TextInput
-                label="Provider"
-                name="image_provider"
-                defaultValue={settings.image.provider}
-                placeholder="dashscope"
-              />
-              <TextInput
-                label="Model"
-                name="image_model"
-                defaultValue={settings.image.model}
-                placeholder="wan2.6-t2i"
+              {/* Provider 与 Model 由客户端组件统一管理，切换 Provider 时模型清单同步变化。 */}
+              <ModelSelect
+                kind="image"
+                providerName="image_provider"
+                modelName="image_model"
+                defaultProvider={settings.image.provider}
+                defaultModel={settings.image.model}
               />
               <TextInput
                 label="Base URL"
                 name="image_base_url"
                 defaultValue={settings.image.base_url}
-                placeholder="https://dashscope.aliyuncs.com/api/v1"
+                placeholder="https://api.minimaxi.com"
               />
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextInput
@@ -201,16 +182,12 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               tone="bg-violet-600"
             />
             <div className="mt-5 space-y-4">
-              <ProviderSelect
-                label="Provider"
-                name="video_provider"
-                defaultValue={settings.video.provider}
-              />
-              <TextInput
-                label="Model"
-                name="video_model"
-                defaultValue={settings.video.model}
-                placeholder="wan2.6-t2v"
+              <ModelSelect
+                kind="video"
+                providerName="video_provider"
+                modelName="video_model"
+                defaultProvider={settings.video.provider}
+                defaultModel={settings.video.model}
               />
               <TextInput
                 label="Base URL"
@@ -257,10 +234,48 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         </form>
 
         {canManageUsers ? (
-          <UserManagementPanel users={users} />
+          <div id="user-create-status" className="scroll-mt-6 space-y-4">
+            {userStatus ? (
+              <Notice
+                ok={userStatus === "created"}
+                message={
+                  userStatus === "created"
+                    ? "用户已创建。"
+                    : `用户创建失败：${userReason || "后端未返回具体原因，请检查邮箱是否重复或查看 API 日志。"}`
+                }
+              />
+            ) : null}
+            <UserManagementPanel users={users} />
+          </div>
         ) : (
           <ReadOnlyNotice message="当前账号没有用户管理权限，只能查看模型配置状态。" />
         )}
+
+        {/* 保存/测试结果放在操作按钮同一视觉区域，并留出锚点，重定向后浏览器直接滚到这里。 */}
+        {saveStatus || testStatus ? (
+          <div id="model-settings-save-status" className="scroll-mt-6 space-y-3">
+            {saveStatus ? (
+              <Notice
+                ok={saveStatus === "ok"}
+                message={
+                  saveStatus === "ok"
+                    ? `配置已保存。当前生效文本模型：${
+                        settings.text.model || "未配置"
+                      }；保存时间：${savedAt}（北京时间）。密钥仍以脱敏方式显示，输入框留空即保留原密钥。`
+                    : `配置保存失败：${saveReason || "后端未返回具体原因，请查看 API 日志。"}`
+                }
+              />
+            ) : null}
+            {testStatus ? (
+              <Notice
+                ok={testStatus === "ok"}
+                message={`${testTargetLabel(testTarget)}测试${
+                  testStatus === "ok" ? "通过" : "失败"
+                }：${testMessage || "-"}`}
+              />
+            ) : null}
+          </div>
+        ) : null}
 
         {canEdit ? (
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -477,32 +492,6 @@ function NumberInput({
   );
 }
 
-/** 渲染 ProviderSelect 组件，集中展示provider选择所需的数据、状态和操作入口。 */
-function ProviderSelect({
-  label,
-  name,
-  defaultValue,
-}: {
-  label: string;
-  name: string;
-  defaultValue: string;
-}) {
-  return (
-    <label className="block">
-      <span className="text-sm font-medium text-slate-700">{label}</span>
-      <select
-        name={name}
-        defaultValue={defaultValue || "dashscope"}
-        className="mt-2 h-11 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
-      >
-        <option value="dashscope">DashScope / 通义万相</option>
-        <option value="jimeng">Jimeng / 即梦</option>
-        <option value="custom">Custom</option>
-      </select>
-    </label>
-  );
-}
-
 /** 渲染 RoleSelect 组件，集中展示角色选择所需的数据、状态和操作入口。 */
 function RoleSelect() {
   return (
@@ -526,13 +515,30 @@ function SecretInput({ label, name, masked }: { label: string; name: string; mas
   return (
     <label className="block">
       <span className="text-sm font-medium text-slate-700">{label}</span>
-      {/* 密钥输入框不回填明文，只显示脱敏占位；留空时后端保留原 key。 */}
+      {/* 密钥输入框不回填明文；已保存状态放在下方文字里，因为 placeholder 在刷新后看起来像空值。 */}
       <input
         name={name}
         type="password"
-        placeholder={masked ? `当前：${masked}，留空则保持不变` : "粘贴 API Key"}
+        autoComplete="new-password"
+        spellCheck={false}
+        placeholder={masked ? "留空则保持不变" : "粘贴 API Key"}
         className="mt-2 h-11 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
       />
+      <span className="mt-2 flex items-center gap-1.5 text-xs">
+        {masked ? (
+          <>
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+            <span className="text-slate-600">
+              已保存密钥 <span className="font-mono text-slate-900">{masked}</span>，留空则保持不变
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+            <span className="text-amber-700">尚未配置密钥，填写后才能调用该模型</span>
+          </>
+        )}
+      </span>
     </label>
   );
 }
@@ -556,6 +562,22 @@ function TestButton({ target, label }: { target: "text" | "image" | "video"; lab
 /** 标量，把不可信表单或 JSON 值转换为页面逻辑可安全使用的类型。 */
 function scalar(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
+}
+
+/** 只接受 ok/error；非法值返回 null，页面按「无保存提示」处理。 */
+function normalizeSaveStatus(value: string | undefined): "ok" | "error" | null {
+  if (value === "ok" || value === "error") {
+    return value;
+  }
+  return null;
+}
+
+/** 生成保存时间文案；服务端固定用北京时间，避免部署机器时区影响显示。 */
+function formatSavedAt() {
+  return new Date().toLocaleString("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    hour12: false,
+  });
 }
 
 /** 把testtarget状态映射为中文显示文本，保持页面口径一致。 */

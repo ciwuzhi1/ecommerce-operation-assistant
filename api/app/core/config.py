@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     video_workspace_id: str | None = Field(default=None, alias="VIDEO_WORKSPACE_ID")
     video_poll_interval_seconds: int = Field(default=10, alias="VIDEO_POLL_INTERVAL_SECONDS")
     video_poll_max_attempts: int = Field(default=36, alias="VIDEO_POLL_MAX_ATTEMPTS")
+    # 公开链接抓取方式：http 直连（默认，免费）/ deepseek 抓取服务（能渲染 JS 页，按次计费）。
+    link_fetch_provider: str = Field(default="http", alias="LINK_FETCH_PROVIDER")
 
     #核心方法是读取本地的.env文件覆盖当前对象中的变量值 
     # 推荐写成绝对路径的形式 指定固定的.env文件

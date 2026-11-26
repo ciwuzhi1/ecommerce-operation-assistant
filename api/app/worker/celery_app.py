@@ -4,7 +4,7 @@
 - task_acks_late + task_reject_on_worker_lost：执行者异常退出时由队列重投
 - worker_prefetch_multiplier=1：防止慢任务霸占 Worker
 - 软超时 / 硬超时双阈值（PRD M8：硬超时 <= 1800s）
-- Beat 周期任务：投递派发（5s）与运行维护（30s）
+- Beat 周期任务：投递派发（5s）、运行维护（30s）、竞品监控扫描（900s）
 
 实现任务：T-15、T-35。
 """
@@ -53,6 +53,21 @@ celery_app.conf.update(
         },
         "maintain-agent-runtime": {
             "task": "maintenance.agent_runtime",
+            "schedule": 30.0,
+            "options": {"queue": settings.celery_maintenance_queue},
+        },
+        "run-public-link-parse": {
+            "task": "maintenance.public_link_parse",
+            "schedule": 30.0,
+            "options": {"queue": settings.celery_maintenance_queue},
+        },
+        "run-competitor-monitor": {
+            "task": "maintenance.competitor_monitor",
+            "schedule": 900.0,
+            "options": {"queue": settings.celery_maintenance_queue},
+        },
+        "rediscover-generation-jobs": {
+            "task": "maintenance.generation_sweep",
             "schedule": 30.0,
             "options": {"queue": settings.celery_maintenance_queue},
         },

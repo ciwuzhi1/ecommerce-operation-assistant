@@ -418,6 +418,11 @@ class CreativePlanCreate(CreativePlanBase):
     pass
 
 
+class VideoScriptGenerateRequest(BaseModel):
+    # 生成脚本时指定成片时长；与视频模型的可选区间保持一致，默认 10 秒。
+    duration_seconds: int = Field(default=10, ge=4, le=15)
+
+
 class CreativePlanUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     content: dict[str, Any] | None = None

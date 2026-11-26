@@ -37,8 +37,9 @@ class VideoScriptPlanOutput(BaseModel):
     title: str = Field(min_length=1)
     angle: str = Field(min_length=1)
     hook: str = Field(min_length=1)
-    duration_seconds: int = Field(ge=15, le=60)
-    scenes: list[VideoScriptSceneOutput] = Field(min_length=4, max_length=8)
+    # 短视频模型支持 4–15 秒；脚本允许人工改成更长的拍摄稿，所以上限放宽到 300 秒。
+    duration_seconds: int = Field(ge=4, le=300)
+    scenes: list[VideoScriptSceneOutput] = Field(min_length=3, max_length=8)
     selling_point_proof: list[str] = Field(default_factory=list)
     cta: str = Field(min_length=1)
     video_prompt: str = Field(min_length=1)
@@ -236,28 +237,37 @@ def _creative_context_payload(product: Product, diagnosis: ProductDiagnosis | No
     return json.dumps(payload, ensure_ascii=False)
 
 
-def generate_video_script_plans(product: Product, diagnosis: ProductDiagnosis | None) -> list[dict]:
+def generate_video_script_plans(
+    product: Product,
+    diagnosis: ProductDiagnosis | None,
+    duration_seconds: int = 10,
+) -> list[dict]:
     """生成视频scriptplans；集中执行业务校验、状态变更与持久化，并返回可验证结果。"""
     # 按“输入归一化 → 业务校验 → 状态或持久化”推进，异常不得留下半完成结果。
     try:
-        return generate_llm_video_script_plans(product, diagnosis)
+        plans = generate_llm_video_script_plans(product, diagnosis, duration_seconds)
     except (LLMNotConfiguredError, LLMResponseError, ValidationError) as exc:
         # 视频脚本需要能被运营和拍摄人员继续编辑，规则兜底也保持分镜结构。
-        fallback_scripts = generate_rule_based_video_script_plans(product, diagnosis)
-        for script in fallback_scripts:
+        plans = generate_rule_based_video_script_plans(product, diagnosis, duration_seconds)
+        for script in plans:
             script["source"] = "rules"
             script["fallback_reason"] = str(exc)
-        return fallback_scripts
+
+    # 模型可能忽略时长要求，这里统一以用户选择为准，保证脚本与后续出片一致。
+    for script in plans:
+        script["duration_seconds"] = duration_seconds
+    return plans
 
 
 def generate_llm_video_script_plans(
     product: Product,
     diagnosis: ProductDiagnosis | None,
+    duration_seconds: int = 10,
 ) -> list[dict[str, Any]]:
     """生成llm视频scriptplans；集中执行业务校验、状态变更与持久化，并返回可验证结果。"""
     # 按“输入归一化 → 业务校验 → 状态或持久化”推进，异常不得留下半完成结果。
     parsed, raw_response = create_json_chat_completion(
-        _build_video_script_messages(product, diagnosis),
+        _build_video_script_messages(product, diagnosis, duration_seconds),
         max_tokens=3200,
         temperature=0.45,
     )
@@ -278,9 +288,12 @@ def generate_llm_video_script_plans(
 def _build_video_script_messages(
     product: Product,
     diagnosis: ProductDiagnosis | None,
+    duration_seconds: int = 10,
 ) -> list[dict[str, str]]:
     """构建视频script消息，统一主流程中的格式、默认值和异常边界。"""
     # 按“输入归一化 → 业务校验 → 状态或持久化”推进，异常不得留下半完成结果。
+    # 短视频模型只支持 4–15 秒，分镜数量随时长调整，避免生成 30 秒脚本却只能出 10 秒片。
+    scene_count = 3 if duration_seconds <= 6 else 4 if duration_seconds <= 12 else 5
     return [
         {
             "role": "system",
@@ -300,8 +313,8 @@ def _build_video_script_messages(
                 "    {\n"
                 '      "title": "脚本标题",\n'
                 '      "angle": "测试角度",\n'
-                '      "hook": "开头 3 秒钩子口播",\n'
-                '      "duration_seconds": 30,\n'
+                '      "hook": "开头钩子口播",\n'
+                f'      "duration_seconds": {duration_seconds},\n'
                 '      "scenes": [\n'
                 '        {"shot": "0-3s", "visual": "画面说明", "voiceover": "口播文案"}\n'
                 "      ],\n"
@@ -314,7 +327,9 @@ def _build_video_script_messages(
                 "要求：\n"
                 "- 所有内容使用简体中文。\n"
                 "- 3 条脚本角度必须不同，至少包含痛点钩子、竞品/同类对比、场景种草或测评证明中的三类。\n"
-                "- 每条脚本 25 到 45 秒，镜头拆成 4 到 6 段。\n"
+                f"- 每条脚本总时长严格为 {duration_seconds} 秒，镜头拆成 {scene_count} 段，"
+                f"shot 字段用 \"起-止s\" 格式且最后一段结束时间必须等于 {duration_seconds} 秒。\n"
+                "- 开头钩子控制在总时长的四分之一以内，别把时间全用在铺垫上。\n"
                 "- visual 要能指导拍摄或视频生成，voiceover 要像真人口播，不要像说明书。\n"
                 "- 避免夸大、绝对化、违规医疗功效、无法证明的承诺。\n"
                 "- cta 要自然，适合电商商品卡或详情页转化。\n\n"
@@ -327,6 +342,7 @@ def _build_video_script_messages(
 def generate_rule_based_video_script_plans(
     product: Product,
     diagnosis: ProductDiagnosis | None,
+    duration_seconds: int = 10,
 ) -> list[dict]:
     """生成rulebased视频scriptplans；集中执行业务校验、状态变更与持久化，并返回可验证结果。"""
     # 按“输入归一化 → 业务校验 → 状态或持久化”推进，异常不得留下半完成结果。
@@ -429,7 +445,26 @@ def generate_rule_based_video_script_plans(
         },
     ]
 
+    # 模板按 25–35 秒写的分镜，需要重排到用户选择的时长，否则文案和成片对不上。
+    for script in templates:
+        _rescale_script_duration(script, duration_seconds)
     return templates
+
+
+def _rescale_script_duration(script: dict, total_seconds: int) -> None:
+    """把分镜时间段按比例重排到目标总时长，并写回 duration_seconds。"""
+    script["duration_seconds"] = total_seconds
+    scenes = script.get("scenes") or []
+    if not scenes:
+        return
+
+    segment = total_seconds / len(scenes)
+    for index, scene in enumerate(scenes):
+        start = round(index * segment)
+        end = round((index + 1) * segment)
+        if end <= start:
+            end = start + 1
+        scene["shot"] = f"{start}-{end}s"
 
 
 def _focus_points(product: Product, diagnosis: ProductDiagnosis | None) -> list[str]:

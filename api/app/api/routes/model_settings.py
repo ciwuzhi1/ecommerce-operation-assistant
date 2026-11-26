@@ -126,8 +126,9 @@ def _test_media_model(target: str, probe: Callable[[], str]) -> dict:
     try:
         message = probe()
     except (ImageGenerationNotConfiguredError, VideoGenerationNotConfiguredError) as exc:
+        # 未配置不是「提交失败」，用独立错误码，页面才能提示去填 key / 模型 ID。
         raise CodedHTTPException(
-            status.HTTP_400_BAD_REQUEST, str(exc), code=MEDIA_SUBMIT_FAILED
+            status.HTTP_400_BAD_REQUEST, str(exc), code=MODEL_NOT_CONFIGURED
         ) from exc
     except (ImageGenerationError, VideoGenerationError) as exc:
         # 只返回通用文案，不回显供应商响应正文（DesignSpec §8 安全）。

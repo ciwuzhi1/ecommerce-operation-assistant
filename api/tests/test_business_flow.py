@@ -122,3 +122,26 @@ def test_swagger_and_authentication_boundary(client):
     assert spec['paths']['/api/v1/products']['post']['security'] == [{'HTTPBearer': []}]
     client.headers.pop('Authorization')
     assert client.get('/api/v1/products').status_code == 401
+
+
+def test_demo_data_seeds_two_product_images_and_stays_idempotent(client):
+    """演示数据要为两个商品都挂上已通过的图片素材，重复调用不能产生重复记录。"""
+    first = client.post('/api/v1/workspace/demo-data')
+    assert first.status_code == 201, first.text
+    product_ids = first.json()['product_ids']
+    assert len(product_ids) == 2
+
+    # 图片文件由部署侧放入 uploads，接口只保证引用记录存在且互不重复。
+    for product_id in product_ids:
+        detail = client.get(f'/api/v1/products/{product_id}').json()
+        asset_urls = [asset['url'] for asset in detail['generated_assets']]
+        assert len(asset_urls) == 1
+        assert asset_urls[0].startswith('/uploads/demo-')
+        assert len(detail['generation_jobs']) == 1
+
+    second = client.post('/api/v1/workspace/demo-data')
+    assert second.status_code == 201, second.text
+    assert second.json()['message'] == '演示数据已存在，已返回现有数据。'
+    for product_id in product_ids:
+        detail = client.get(f'/api/v1/products/{product_id}').json()
+        assert len(detail['generated_assets']) == 1

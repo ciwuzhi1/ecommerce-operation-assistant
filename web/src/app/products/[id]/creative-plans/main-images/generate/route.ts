@@ -20,7 +20,8 @@ export async function POST(_request: Request, context: RouteContext) {
     redirect(`/products/${id}?tab=main-images&mainImagePlans=failed`);
   }
 
-  redirect(`/products/${id}?tab=main-images`);
+  // 带上成功标记，页面才有可见反馈，避免用户以为点击没有生效。
+  redirect(`/products/${id}?tab=main-images&mainImagePlans=generated`);
 }
 
 

@@ -71,6 +71,7 @@ from app.schemas import (
     ReviewReportCreate,
     ReviewReportRead,
     ReviewReportUpdate,
+    VideoScriptGenerateRequest,
 )
 from app.services.ad_experiment_stats import build_ad_experiment_dashboard
 from app.services.competitor_monitoring import next_check_time, run_competitor_monitor
@@ -517,15 +518,26 @@ def import_competitor_from_url(
     # 先完成认证、Workspace 与资源归属校验，再进入会产生副作用的服务调用。
     get_product_or_404(db, product_id)
 
+    url = str(payload.url)
+    # 同一商品下同一链接已导入过时幂等返回原记录，避免重复建档和多余的抓取请求。
+    existing = db.scalars(
+        select(Competitor)
+        .where(Competitor.product_id == product_id)
+        .where(Competitor.url == url)
+        .limit(1)
+    ).first()
+    if existing is not None:
+        return existing
+
     try:
-        profile = fetch_competitor_profile(str(payload.url))
+        profile = fetch_competitor_profile(url)
     except LinkExtractionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     competitor = Competitor(
         product_id=product_id,
         platform=payload.platform,
-        url=str(payload.url),
+        url=url,
         review_keywords=[],
         **profile.model_payload(),
     )
@@ -943,10 +955,13 @@ def generate_video_script_creative_plans(
     product_id: int,
     db: SessionDep,
     _current_user: Annotated[User, Depends(require_edit_permission)],
+    payload: VideoScriptGenerateRequest | None = None,
 ) -> list[CreativePlan]:
     """处理生成视频script创意plans接口；完成身份、Workspace、资源归属和输入校验后返回结构化结果。"""
     # 先完成认证、Workspace 与资源归属校验，再进入会产生副作用的服务调用。
     get_product_or_404(db, product_id)
+    # 未传时长时按 10 秒生成，和前端默认值保持一致。
+    duration_seconds = payload.duration_seconds if payload is not None else 10
     statement = (
         select(Product)
         .where(Product.id == product_id)
@@ -960,7 +975,9 @@ def generate_video_script_creative_plans(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 
     latest_diagnosis = product.diagnoses[0] if product.diagnoses else None
-    plan_payloads = generate_video_script_plans(product, latest_diagnosis)
+    plan_payloads = generate_video_script_plans(
+        product, latest_diagnosis, duration_seconds=duration_seconds
+    )
     creative_plans = [
         CreativePlan(
             product_id=product_id,

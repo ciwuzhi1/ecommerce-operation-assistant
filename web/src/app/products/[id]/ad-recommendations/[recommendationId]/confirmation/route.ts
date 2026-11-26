@@ -18,14 +18,41 @@ export async function POST(
   };
 
   // 这里仅转发人工确认结论，不携带任何广告平台预算或投放执行参数。
-  await fetch(`${API_BASE_URL}/api/v1/products/${id}/ad-recommendations/${recommendationId}/confirmation`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-    body: JSON.stringify(body),
-  });
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/products/${id}/ad-recommendations/${recommendationId}/confirmation`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+      body: JSON.stringify(body),
+    },
+  );
 
   revalidatePath(`/products/${id}`);
-  redirect(`/products/${id}?tab=ads`);
+
+  // 失败必须回显原因：之前只重定向不回传，权限不足或参数错误时页面看起来「什么都没发生」。
+  if (!response.ok) {
+    const reason = await failureReason(response);
+    const failed = new URLSearchParams({ tab: "ads", adConfirm: "error" });
+    if (reason) {
+      failed.set("adReason", reason);
+    }
+    redirect(`/products/${id}?${failed.toString()}#ad-confirm-status`);
+  }
+
+  redirect(`/products/${id}?tab=ads&adConfirm=ok#ad-confirm-status`);
+}
+
+/** 读取后端错误体里的 detail，截断到 160 字符，供页面展示可定位的原因。 */
+async function failureReason(response: Response): Promise<string> {
+  try {
+    const payload = (await response.json()) as { detail?: unknown };
+    if (typeof payload?.detail === "string") {
+      return payload.detail.trim().slice(0, 160);
+    }
+  } catch {
+    // 非 JSON 错误页不阻塞流程，页面会退回到通用提示。
+  }
+  return "";
 }
 
 /** 值，把不可信表单或 JSON 值转换为页面逻辑可安全使用的类型。 */

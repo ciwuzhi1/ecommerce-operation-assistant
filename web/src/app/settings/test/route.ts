@@ -38,5 +38,6 @@ export async function POST(request: NextRequest) {
     message,
   });
 
-  redirect(`/settings?${params.toString()}`);
+  // 锚点与保存结果共用同一块提示区，测试完直接把结果滚到视野内。
+  redirect(`/settings?${params.toString()}#model-settings-save-status`);
 }

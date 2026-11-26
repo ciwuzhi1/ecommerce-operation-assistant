@@ -180,6 +180,96 @@ def import_performance_csv(
     )
 
 
+def ensure_demo_coldbrew_asset(db: Session, product: Product) -> None:
+    """确保冷萃演示商品的主图素材存在，重复调用不会产生重复记录。"""
+    # 图片由 WorkBuddy 产出后放入 uploads，这里只补引用记录；缺记录时素材库不会显示这张图。
+    url = "/uploads/demo-coldbrew-main-image.png"
+    existing = db.scalars(
+        select(GeneratedAsset).where(
+            GeneratedAsset.product_id == product.id,
+            GeneratedAsset.url == url,
+        )
+    ).first()
+    if existing is not None:
+        return
+
+    plan = CreativePlan(
+        product=product,
+        type=CreativePlanType.MAIN_IMAGE,
+        title="冷萃冰饮场景主图",
+        content={
+            "headline": "三秒速溶，冰饮即享",
+            "visual": "办公桌上的冰杯与独立包装冷萃咖啡液",
+            "generated_images": [
+                {
+                    "url": url,
+                    "model": "demo",
+                    "size": "1024*1024",
+                    "status": "通过",
+                    "asset_version": 1,
+                    "usage_contexts": ["冷启动", "人群测试"],
+                    "rating": 4,
+                    "tags": ["办公室", "冰饮"],
+                    "note": "演示素材，用于素材库展示。",
+                }
+            ],
+        },
+        rationale="用冰杯和速溶动作承接办公室提神场景，降低饮用门槛。",
+        status=CreativePlanStatus.SELECTED,
+    )
+    db.add(plan)
+    db.flush()
+
+    job = GenerationJob(
+        product=product,
+        creative_plan=plan,
+        kind=GenerationJobKind.MAIN_IMAGE_ASSET,
+        status=GenerationJobStatus.SUCCEEDED,
+        result={"url": url},
+        attempts=1,
+        max_attempts=3,
+        started_at=datetime.now(UTC) - timedelta(minutes=7),
+        finished_at=datetime.now(UTC) - timedelta(minutes=5),
+    )
+    db.add(job)
+    db.flush()
+    db.add_all(
+        [
+            GenerationJobEvent(
+                job=job,
+                event_type="queued",
+                status=GenerationJobStatus.PENDING,
+                message="演示任务已入队。",
+            ),
+            GenerationJobEvent(
+                job=job,
+                event_type="succeeded",
+                status=GenerationJobStatus.SUCCEEDED,
+                message="演示任务执行成功。",
+            ),
+        ]
+    )
+    db.add(
+        GeneratedAsset(
+            product=product,
+            creative_plan=plan,
+            generation_job=job,
+            asset_type="image",
+            title="冷萃冰饮场景主图",
+            url=url,
+            model="demo",
+            size="1024*1024",
+            status="通过",
+            asset_version=1,
+            usage_contexts=["冷启动", "人群测试"],
+            rating=4,
+            tags=["办公室", "冰饮"],
+            note="演示素材，用于素材库展示。",
+        )
+    )
+    db.flush()
+
+
 @router.post(
     "/demo-data",
     response_model=DemoWorkspaceRead,
@@ -197,7 +287,19 @@ def create_demo_workspace(
         statement = statement.where(Store.workspace_id == workspace_id)
     existing_store = db.scalars(statement).first()
     if existing_store is not None:
-        # 演示数据保持幂等，避免用户多次点击后生成重复店铺、SKU 和投放实验。
+        # 演示数据保持幂等，避免用户多次点击后生成重复店铺、SKU 和投放实验；
+        # 但素材是后置接入的，已有演示数据也要补齐引用，否则素材库一直是空的。
+        coldbrew = next(
+            (
+                product
+                for product in existing_store.products
+                if product.external_product_id == "demo-coldbrew"
+            ),
+            None,
+        )
+        if coldbrew is not None:
+            ensure_demo_coldbrew_asset(db, coldbrew)
+            db.commit()
         return DemoWorkspaceRead(
             store_id=existing_store.id,
             product_ids=[product.id for product in existing_store.products],
@@ -347,7 +449,12 @@ def create_demo_workspace(
         scenario="短视频",
         tracking_code="demo-oat-video",
         short_code="demo-oat",
-        tracking_url="/r/demo-oat-video",
+        # 短链跳转的最终地址必须是带 UTM 的落地页；写成 /r/xxx 会跳回短链自身导致 404。
+        tracking_url=(
+            "https://example.com/demo/oat-cookie"
+            "?utm_source=ecommerce_operation_assistant&utm_medium=short_link"
+            "&utm_campaign=short_video&utm_content=demo&eo_tracking_code=demo-oat-video"
+        ),
         note="演示链接，不会自动投放或扣费。",
     )
     ad_experiment = AdExperiment(
@@ -411,6 +518,8 @@ def create_demo_workspace(
     )
     db.add(generated_asset)
     db.flush()
+    # 第二个演示商品同样补一张已通过的素材，让素材库在演示时不是单商品形态。
+    ensure_demo_coldbrew_asset(db, products[1])
     ad_experiment.generated_asset = generated_asset
     ad_recommendation = AdRecommendation(
         product=products[0],

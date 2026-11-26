@@ -1,13 +1,20 @@
 import ipaddress
+import logging
 import re
 import socket
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from html import unescape
 from html.parser import HTMLParser
+from typing import Any
 from urllib.parse import urljoin, urlparse
 
 import httpx
+
+from app.services.model_settings import get_runtime_settings
+
+
+logger = logging.getLogger(__name__)
 
 
 class LinkExtractionError(RuntimeError):
@@ -192,10 +199,27 @@ SALES_HINT_PATTERN = re.compile(
 )
 
 
-def fetch_competitor_profile(url: str) -> LinkProfile:
-    """获取竞品资料；集中执行业务校验、状态变更与持久化，并返回可验证结果。"""
-    # 按“输入归一化 → 业务校验 → 状态或持久化”推进，异常不得留下半完成结果。
+def fetch_competitor_profile(url: str, settings: Any | None = None) -> LinkProfile:
+    """获取竞品资料；按配置选择直连抓取或 DeepSeek 抓取服务，失败自动回落直连。"""
+    # 先做 SSRF 校验，再交给具体抓取实现；两种抓取方式共用同一套地址边界。
     _validate_public_url(url)
+    settings = settings or get_runtime_settings()
+    provider = str(getattr(settings, "link_fetch_provider", None) or "http").strip().lower()
+
+    if provider == "deepseek":
+        try:
+            title, markdown = _fetch_via_deepseek(url, settings)
+        except LinkExtractionError as exc:
+            # 抓取服务不可用时回落到直连，避免解析任务因为外部依赖整体失败。
+            logger.warning("deepseek fetch failed, fallback to http: %s (%s)", url, exc)
+        else:
+            return extract_profile_from_markdown(markdown, url, title)
+
+    return _fetch_via_http(url)
+
+
+def _fetch_via_http(url: str) -> LinkProfile:
+    """直连抓取公开 HTML：只取服务端渲染内容，不携带登录态。"""
     try:
         with httpx.Client(
             follow_redirects=True,
@@ -220,6 +244,63 @@ def fetch_competitor_profile(url: str) -> LinkProfile:
         raise LinkExtractionError("当前链接返回的不是 HTML 页面")
 
     return extract_competitor_profile(response.text, str(response.url))
+
+
+def _fetch_via_deepseek(url: str, settings: Any) -> tuple[str, str]:
+    """调用 DeepSeek 抓取服务，返回 (title, Markdown 正文)。
+
+    服务端渲染能把 JS 页面转成 Markdown，解决直连抓不到抖音/淘宝价格的问题。
+    """
+    base_url = str(getattr(settings, "llm_base_url", "") or "").rstrip("/")
+    api_key = getattr(settings, "llm_api_key", None)
+    if not base_url or not api_key:
+        raise LinkExtractionError("DeepSeek 抓取服务未配置（缺少 base_url 或 api_key）")
+
+    try:
+        with httpx.Client(timeout=30) as client:
+            response = client.post(
+                f"{base_url}/v1/tools/fetch",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={"url": url},
+            )
+            response.raise_for_status()
+            data = response.json()
+    except httpx.HTTPError as exc:
+        raise LinkExtractionError(f"抓取服务请求失败：{exc}") from exc
+
+    if not isinstance(data, dict):
+        raise LinkExtractionError("抓取服务返回结构异常")
+    content = data.get("content")
+    if not isinstance(content, str) or not content.strip():
+        raise LinkExtractionError("抓取服务未返回正文")
+    title = data.get("title") if isinstance(data.get("title"), str) else ""
+    return title, content
+
+
+def extract_profile_from_markdown(
+    markdown: str,
+    page_url: str,
+    title_hint: str = "",
+) -> LinkProfile:
+    """从 Markdown 正文提取竞品资料；与 HTML 路径共用价格、销量、卖点规则。"""
+    adapter = _adapter_for_url(page_url)
+    # 抓取服务给的标题优先；被适配器切成空串时回退到 Markdown 标题，避免丢标题。
+    title = adapter.clean_title(_clean_text(title_hint)) or adapter.clean_title(
+        _markdown_title(markdown)
+    )
+    text_pool = " ".join([title or "", markdown])
+
+    return LinkProfile(
+        name=_product_name(title, page_url),
+        title=title,
+        price=_extract_price(text_pool),
+        sales_hint=_extract_sales_hint(text_pool),
+        main_image=_markdown_image(markdown, page_url),
+        selling_points=_extract_selling_points(text_pool),
+    )
 
 
 def extract_competitor_profile(html: str, page_url: str) -> LinkProfile:
@@ -355,7 +436,32 @@ def _absolute_url(value: str | None, page_url: str) -> str | None:
     """absoluteURL，统一主流程中的格式、默认值和异常边界。"""
     if not value:
         return None
-    return urljoin(page_url, value.strip())
+    candidate = value.strip()
+    # data: 内联图片不能作为素材地址保存，直接丢弃。
+    if candidate.startswith("data:"):
+        return None
+    return urljoin(page_url, candidate)
+
+
+def _markdown_title(markdown: str) -> str | None:
+    """取 Markdown 第一个 ATX 标题作为标题兜底。
+
+    必须 `#` 后跟空白才算标题，避免把 `#话题` 这类标签误判成标题。
+    """
+    for line in markdown.splitlines():
+        match = re.match(r"^(#{1,6})\s+(.+?)\s*#*\s*$", line.strip())
+        if match and match.group(2).strip():
+            return match.group(2).strip()
+    return None
+
+
+def _markdown_image(markdown: str, page_url: str) -> str | None:
+    """取 Markdown 第一张可用图片作为主图，跳过内联 data: 图片继续找。"""
+    for match in re.finditer(r"!\[[^\]]*\]\(\s*([^)\s]+)", markdown):
+        image = _absolute_url(match.group(1), page_url)
+        if image:
+            return image
+    return None
 
 
 def _strip_html(html: str) -> str:

@@ -138,6 +138,32 @@ def dispatch_generation_job(job_id: int, background_tasks: object | None = None)
     run_generation_job(job_id)
 
 
+def rediscover_pending_generation_jobs(limit: int = 10) -> int:
+    """把到期但仍待执行的任务重新投递到队列，返回本次重新投递数量。
+
+    Celery 消息可能在 worker 重启时丢失；失败重试也只是把状态改回 pending。
+    没有这个兜底，任务会永远停在 pending、前端一直转圈。
+    """
+    now = datetime.now(UTC)
+    with SessionLocal() as db:
+        rows = db.scalars(
+            select(GenerationJob)
+            .where(GenerationJob.status == GenerationJobStatus.PENDING)
+            .where(
+                (GenerationJob.next_run_at.is_(None))
+                | (GenerationJob.next_run_at <= now)
+            )
+            .order_by(GenerationJob.created_at.asc())
+            .limit(limit)
+        ).all()
+        job_ids = [row.id for row in rows]
+
+    # 重复投递是安全的：执行入口有行锁和状态校验，第二个消息会直接退出。
+    for job_id in job_ids:
+        dispatch_generation_job(job_id)
+    return len(job_ids)
+
+
 def process_next_generation_job(worker_id: str = "fastapi-background") -> int | None:
     """处理下次生成任务任务；集中执行业务校验、状态变更与持久化，并返回可验证结果。"""
     # 按“输入归一化 → 业务校验 → 状态或持久化”推进，异常不得留下半完成结果。

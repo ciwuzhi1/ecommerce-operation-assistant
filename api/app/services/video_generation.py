@@ -7,6 +7,7 @@ import httpx
 
 from app.core.config import API_DIR, Settings
 from app.models import CreativePlan, CreativePlanType
+from app.services import minimax_generation
 from app.services.model_settings import get_runtime_settings
 from app.services.volcengine import VolcengineCredentialsError, parse_access_key_pair, signed_json_headers
 
@@ -47,29 +48,46 @@ def generate_video_asset(
     settings = settings or get_runtime_settings()
     if not is_video_generation_configured(settings):
         raise VideoGenerationNotConfiguredError("Video generation provider is not configured.")
-    if settings.video_provider != "jimeng":
-        raise VideoGenerationNotConfiguredError(
-            f"Unsupported video provider: {settings.video_provider}. "
-            "This provider can be saved in settings, but its generation adapter is not implemented yet."
-        )
     if creative_plan.type != CreativePlanType.VIDEO_SCRIPT:
         raise VideoGenerationError("Only video script plans can generate video assets.")
 
     # 视频生成保留 workflow 元数据，方便运营复核参考图、字幕和配音，不把结果做成只读黑盒。
     prompt = _sanitize_video_prompt(_video_prompt(creative_plan))
     workflow = _video_workflow(creative_plan)
-    if settings.video_model != "jimeng_t2v_v30":
-        raise VideoGenerationNotConfiguredError("本章视频模型必须为 jimeng_t2v_v30。")
-    task_id = create_jimeng_video_task(prompt, settings, workflow=workflow)
-    result = poll_jimeng_video_task(task_id, settings)
-    video_url = _extract_jimeng_video_url(result)
+    provider = settings.video_provider
+    # 脚本生成时选过时长就以脚本为准，保证文案分镜和成片长度一致。
+    plan_duration = _plan_duration(creative_plan)
+
+    if provider == "jimeng":
+        if settings.video_model != "jimeng_t2v_v30":
+            raise VideoGenerationNotConfiguredError("本章视频模型必须为 jimeng_t2v_v30。")
+        task_id = create_jimeng_video_task(
+            prompt, settings, workflow=workflow, duration=plan_duration
+        )
+        result = poll_jimeng_video_task(task_id, settings)
+        video_url = _extract_jimeng_video_url(result)
+    elif provider == "minimax":
+        # MiniMax 当前接入的是文生视频；带参考图的需求仍走原有限制，避免静默降级。
+        reference_images = (workflow or {}).get("reference_images") or []
+        if reference_images:
+            raise VideoGenerationError("MiniMax 文生视频不接受参考图，请清空 reference_images。")
+        task_id = minimax_generation.create_video_task(
+            prompt, settings, duration=plan_duration
+        )
+        video_url = minimax_generation.poll_video_task(task_id, settings)
+    else:
+        raise VideoGenerationNotConfiguredError(
+            f"Unsupported video provider: {provider}. "
+            "This provider can be saved in settings, but its generation adapter is not implemented yet."
+        )
+
     public_path = _download_generated_video(video_url, creative_plan.id)
 
     return {
         "provider": settings.video_provider,
         "model": settings.video_model,
         "size": settings.video_size,
-        "duration": settings.video_duration,
+        "duration": plan_duration or settings.video_duration,
         "prompt": prompt,
         "workflow": workflow,
         "task_id": task_id,
@@ -79,18 +97,30 @@ def generate_video_asset(
     }
 
 
+def _plan_duration(creative_plan: CreativePlan) -> int | None:
+    """读取脚本自带的成片时长；缺失或越界时返回 None，回落到全局配置。"""
+    content = creative_plan.content or {}
+    try:
+        value = int(content.get("duration_seconds"))
+    except (TypeError, ValueError):
+        return None
+    return value if 4 <= value <= 15 else None
+
+
 def create_jimeng_video_task(
     prompt: str,
     settings: Settings,
     workflow: dict[str, Any] | None = None,
+    duration: int | None = None,
 ) -> str:
     """创建jimeng视频任务；集中执行业务校验、状态变更与持久化，并返回可验证结果。"""
     # 按“输入归一化 → 业务校验 → 状态或持久化”推进，异常不得留下半完成结果。
+    effective_duration = _closest_jimeng_duration(duration or settings.video_duration)
     payload = {
         "req_key": settings.video_model,
         "prompt": prompt,
         "seed": -1,
-        "frames": _duration_to_frames(settings.video_duration),
+        "frames": _duration_to_frames(effective_duration),
         "aspect_ratio": _aspect_ratio_from_size(settings.video_size),
     }
     reference_images = (workflow or {}).get("reference_images") or []
@@ -142,6 +172,10 @@ def check_video_generation_connectivity(settings: Settings | None = None) -> str
     settings = settings or get_runtime_settings()
     if not is_video_generation_configured(settings):
         raise VideoGenerationNotConfiguredError("Video generation provider is not configured.")
+
+    if settings.video_provider == "minimax":
+        # 与图片探测同策略：只查询不存在的文件，验证地址与凭证，不创建生成任务。
+        return minimax_generation.check_connectivity(settings, target="video")
 
     payload = {
         "req_key": settings.video_model,
@@ -242,6 +276,11 @@ def _duration_to_frames(duration: int) -> int:
     if duration not in {5, 10}:
         raise VideoGenerationError("即梦720P文生视频仅支持5秒或10秒。")
     return 24 * duration + 1
+
+
+def _closest_jimeng_duration(duration: int) -> int:
+    """即梦只支持 5 秒与 10 秒；脚本选了 4–15 时就近收敛，避免直接报错。"""
+    return 5 if duration <= 5 else 10
 
 
 def _aspect_ratio_from_size(size: str) -> str:

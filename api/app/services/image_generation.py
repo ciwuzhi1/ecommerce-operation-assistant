@@ -7,6 +7,7 @@ import httpx
 
 from app.core.config import API_DIR, Settings
 from app.models import CreativePlan, CreativePlanType
+from app.services import minimax_generation
 from app.services.model_settings import get_runtime_settings
 from app.services.volcengine import VolcengineCredentialsError, parse_access_key_pair, signed_json_headers
 
@@ -48,20 +49,27 @@ def generate_main_image_asset(
     settings = settings or get_runtime_settings()
     if not is_image_generation_configured(settings):
         raise ImageGenerationNotConfiguredError("Image generation provider is not configured.")
-    if settings.image_provider != "jimeng":
-        raise ImageGenerationNotConfiguredError(
-            f"Unsupported image provider: {settings.image_provider}"
-        )
     if creative_plan.type != CreativePlanType.MAIN_IMAGE:
         raise ImageGenerationError("Only main image plans can generate image assets.")
 
     # 生成前清洗 prompt，减少不可见字符和特殊货币符号导致供应商接口解析失败的概率。
     prompt = _sanitize_image_prompt(_main_image_prompt(creative_plan))
-    if settings.image_model != "jimeng_t2i_v30":
-        raise ImageGenerationNotConfiguredError("本章图片模型必须为 jimeng_t2i_v30。")
-    task_id = _create_jimeng_image_task(prompt, settings)
-    result = _poll_jimeng_image_task(task_id, settings)
-    image_url = _extract_jimeng_image_url(result)
+    provider = settings.image_provider
+
+    if provider == "jimeng":
+        if settings.image_model != "jimeng_t2i_v30":
+            raise ImageGenerationNotConfiguredError("本章图片模型必须为 jimeng_t2i_v30。")
+        task_id = _create_jimeng_image_task(prompt, settings)
+        result = _poll_jimeng_image_task(task_id, settings)
+        image_url = _extract_jimeng_image_url(result)
+    elif provider == "minimax":
+        # MiniMax 同步返回图片 URL，task_id 字段位置放 request_id，便于在事件里回溯。
+        task_id, image_url = minimax_generation.generate_image(prompt, settings)
+    else:
+        raise ImageGenerationNotConfiguredError(
+            f"Unsupported image provider: {provider}"
+        )
+
     public_path = _download_generated_image(image_url, creative_plan.id)
 
     return {
@@ -138,6 +146,10 @@ def check_image_generation_connectivity(settings: Settings | None = None) -> str
     settings = settings or get_runtime_settings()
     if not is_image_generation_configured(settings):
         raise ImageGenerationNotConfiguredError("Image generation provider is not configured.")
+
+    if settings.image_provider == "minimax":
+        # MiniMax 没有免费的生图探测接口，改用文件查询验证地址与凭证，不消耗额度。
+        return minimax_generation.check_connectivity(settings, target="image")
 
     payload = {
         "req_key": settings.image_model,
