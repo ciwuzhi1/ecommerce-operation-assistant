@@ -14,24 +14,25 @@
 |---|---|---|
 | 路径 | `D:\workspace\Commerce-Operations-Assistant\Commerce-Operations-Assistant` | `D:\workspace\Commerce-Operations-Assistant-demo` |
 | 分支 | `main` | `feature/docker-demo` |
-| HEAD | `d192d27` | `012b792` + 本轮未提交修复 |
+| HEAD | `d192d27` | 以 `git log -1` 为准（验收基线 `cade12b`，随后追加最终验收报告提交） |
 | 后端 | FastAPI + MySQL + Redis + Celery + PostgreSQL | 独立 FastAPI，固定数据，无数据库 |
 | 启动 | 完整版 `docker-compose.yml` | `docker-compose.demo.yml`（仅 api + web） |
 | 端口 | 见完整版 `.env` | 默认 API `8020` / Web `3000` |
 
-分支上的两个提交：
+分支上的提交：
 
 - `17debef` feat: 新增固定数据 Docker 演示版（88 接口零数据库依赖）
 - `012b792` fix: 收紧演示接口契约并修复演示版交互反馈
+- `cade12b` test: 补齐演示版多智能体验收证据与最终修复
 
-之后的验收修复仍留在工作区，未提交：`web/src/lib/api.ts`、`web/src/app/page.tsx`、`web/src/app/agent/page.tsx`、`web/src/components/approval-countdown.tsx`、`demo/api/app/{common,main}.py`、`demo/api/app/domains/agent.py`、`demo/tests/verify_demo.py`、`demo/tests/docker_verify.md`，以及新增的 `demo/tests/e2e/`、`demo/tests/frontend_acceptance.md`、`demo/tests/screenshots/`。
+验收证据（E2E、前端截图、素材审计、零数据库审计、最终验收报告）均已提交，`git status` 应为空。
 
 查看工作区：
 
 ```bash
 git worktree list
 # D:/workspace/Commerce-Operations-Assistant/Commerce-Operations-Assistant  d192d27 [main]
-# D:/workspace/Commerce-Operations-Assistant-demo                            012b792 [feature/docker-demo]
+# D:/workspace/Commerce-Operations-Assistant-demo                            <HEAD>  [feature/docker-demo]
 ```
 
 新建演示工作区（在已有该分支时）：
@@ -48,7 +49,7 @@ git worktree add D:/workspace/Commerce-Operations-Assistant-demo feature/docker-
 - 两个目录可以同时打开，同一个分支不会在两个 worktree 中同时检出；
 - 因此**不需要也不应该在演示目录执行 `git switch main`**，`main` 已被主工作区占用，Git 会拒绝；
 - 多套 Compose 栈不要抢同一组端口；演示栈默认 `8020/3000`，E2E 使用 `8050/3020`，验收记录使用 `8040/3010`；
-- 演示目录里未提交的修复、`.env.demo`、验收截图都不属于任何提交，删除 worktree 前先备份或提交。
+- 验收证据均已提交；只有本地生成的 `.env.demo` 未跟踪，删除 worktree 前如需保留请先备份。
 
 ---
 
@@ -546,7 +547,7 @@ python -m pip install "httpx<1"
 
 ### 如何删除演示 worktree
 
-先停栈，再把未提交的验收产物（`demo/tests/e2e/`、`demo/tests/screenshots/`、`demo/tests/frontend_acceptance.md`、`.env.demo`）备份或提交，然后**在主工作区**执行：
+先停栈，确认本地 `.env.demo` 等未跟踪文件已备份（验收证据已提交），然后**在主工作区**执行：
 
 ```bash
 cd D:/workspace/Commerce-Operations-Assistant/Commerce-Operations-Assistant
@@ -554,7 +555,7 @@ git worktree remove D:/workspace/Commerce-Operations-Assistant-demo
 git worktree prune
 ```
 
-有未跟踪文件时 Git 会拒绝删除；确认不再需要后再加 `--force`。删除前请确认 `feature/docker-demo` 的提交已合并或另行保留，否则提交本身仍在仓库对象中，但目录内未提交的修复会丢失。
+有未跟踪文件时 Git 会拒绝删除；确认不再需要后再加 `--force`。删除前请确认 `feature/docker-demo` 的提交已合并或另行保留，否则目录内的未提交改动会丢失。
 
 ---
 
@@ -592,7 +593,7 @@ git worktree prune
 | `demo/api/app/**`、`demo/tests/verify_demo.py` | 收紧 88 接口契约、补齐校验与演示反馈 |
 | `web/src/app/**/route.ts` | BFF 表单与操作反馈归一化，保证成功/失败提示一致 |
 
-演示交付未改动真实后端的业务代码、数据库结构与既有测试；未提交的验收修复以 `git status` 为准。
+演示交付未改动真实后端的业务代码、数据库结构与既有测试；验收修复与证据均已提交，`git status` 应为空。
 
 ### 9.3 回滚 / 切换回完整版
 
@@ -617,7 +618,7 @@ cd D:/workspace/Commerce-Operations-Assistant/Commerce-Operations-Assistant
 git merge feature/docker-demo
 ```
 
-如果只想丢弃演示工作区（**会丢失未提交的修复、截图与 `.env.demo`**）：
+如果只想丢弃演示工作区（**会丢失未提交的本地改动与 `.env.demo`；已提交的证据仍在分支上**）：
 
 ```bash
 cd D:/workspace/Commerce-Operations-Assistant/Commerce-Operations-Assistant
