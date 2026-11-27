@@ -6,8 +6,9 @@
 
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.domains import agent, catalog, creative, misc
@@ -20,6 +21,17 @@ app = FastAPI(
     version="demo-1.0.0",
     description="不连接 MySQL / Redis / PostgreSQL，所有接口返回固定的可演示数据。",
 )
+
+
+@app.exception_handler(HTTPException)
+async def handle_http_exception(_request: Request, exc: HTTPException) -> JSONResponse:
+    """与真实后端一致：HTTPException 仅在携带 code 时附加机器可读错误码。"""
+    content: dict[str, object] = {"detail": exc.detail}
+    code = getattr(exc, "code", None)
+    if code:
+        content["code"] = code
+    return JSONResponse(status_code=exc.status_code, content=content, headers=exc.headers)
+
 
 app.add_middleware(
     CORSMiddleware,

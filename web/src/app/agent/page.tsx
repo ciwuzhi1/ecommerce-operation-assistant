@@ -27,6 +27,7 @@ import {
   getAgentCatalog,
   getAgentMemories,
   getAgentTasks,
+  getApiMode,
   getCurrentUser,
   getWorkspaces,
   getWorkspaceProducts,
@@ -75,8 +76,13 @@ export default async function AgentCenter({ searchParams }: AgentCenterProps) {
   const activeWorkspaceId = await getActiveWorkspaceId();
   let workspaces: Awaited<ReturnType<typeof getWorkspaces>>;
   let currentUser: Awaited<ReturnType<typeof getCurrentUser>>;
+  let apiMode: Awaited<ReturnType<typeof getApiMode>>;
   try {
-    [workspaces, currentUser] = await Promise.all([getWorkspaces(), getCurrentUser(token)]);
+    [workspaces, currentUser, apiMode] = await Promise.all([
+      getWorkspaces(),
+      getCurrentUser(token),
+      getApiMode(),
+    ]);
   } catch (error) {
     if (error instanceof AgentApiError && error.status === 401) redirect("/login?expired=1");
     return <AgentServiceError />;
@@ -108,6 +114,17 @@ export default async function AgentCenter({ searchParams }: AgentCenterProps) {
   const canEdit = workspace.membership.role !== "viewer";
   const completedCount = tasks.filter((task) => task.status === "completed").length;
   const activeCount = tasks.filter((task) => ["queued", "running"].includes(task.status)).length;
+  // 固定数据演示版的快照时间轴停在 DEMO_NOW，与浏览器真实时钟相差数天；
+  // 仅在后端声明 demo 模式时，用数据中最新的业务时间代替“当前时间”，
+  // 避免待审批卡片全部误显示为「已过期」。真实环境仍使用浏览器时钟。
+  const demoClockMs =
+    apiMode === "demo"
+      ? latestTimestampMs([
+          ...tasks.map((task) => task.updated_at),
+          ...approvals.map((approval) => approval.updated_at),
+          ...memories.map((memory) => memory.updated_at),
+        ])
+      : null;
 
   return (
     <main className="min-h-screen bg-[#f6f8fb] px-5 py-6 text-slate-950 lg:px-8">
@@ -283,7 +300,7 @@ export default async function AgentCenter({ searchParams }: AgentCenterProps) {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-medium">任务 #{approval.task_id} · {actionLabel(approval.action_key)}</p><p className="mt-1 text-xs text-slate-500">Run #{approval.run_id} · 创建于 {formatDate(approval.created_at)}</p></div><span className={`w-fit rounded-md px-2 py-1 text-xs font-semibold ${riskTones[approval.risk_level]}`}>{approval.risk_level}</span></div>
                 <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
                   <JsonPanel title="审批内容" value={approval.request_payload} />
-                  <ApprovalCountdown expiresAt={approval.expires_at} />
+                  <ApprovalCountdown expiresAt={approval.expires_at} referenceNowMs={demoClockMs} />
                 </div>
                 {isIrreversibleWrite(approval.action_key, approval.request_payload) ? (
                   <div className="mt-3"><ApprovalChangePreview requestPayload={approval.request_payload} /></div>
@@ -447,6 +464,19 @@ function selectWorkspace(workspaces: Awaited<ReturnType<typeof getWorkspaces>>, 
 
 /** 格式化日期，统一空值、本地化和页面展示规则，避免各组件重复格式化。 */
 function formatDate(value: string) { return new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)); }
+
+/** 取一组时间戳中的最新值（毫秒）；全部无效时返回 null。 */
+function latestTimestampMs(values: Array<string | null | undefined>): number | null {
+  let latest = 0;
+  for (const value of values) {
+    if (!value) continue;
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed) && parsed > latest) {
+      latest = parsed;
+    }
+  }
+  return latest > 0 ? latest : null;
+}
 
 /** 转换显示名Agent，统一空值、本地化和页面展示规则，避免各组件重复格式化。 */
 function humanizeAgent(key: string) { return key.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" "); }

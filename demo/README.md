@@ -20,12 +20,16 @@ demo/
 │   │       ├── creative.py  # 诊断、创意方案、生成任务、素材、投放、复盘
 │   │       ├── agent.py     # 工作区、Agent 目录、任务、运行、审批、记忆、会话
 │   │       └── misc.py      # 健康检查、登录、用户、模型设置、导入、模板、短链
-│   ├── assets/uploads/      # 13 个固定图片 / 视频素材
+│   ├── assets/uploads/      # 13 个固定图片 / 视频素材（6 图 + 7 视频）
 │   ├── Dockerfile           # 只装 fastapi + uvicorn 的运行镜像
 │   └── requirements.txt
 └── tests/
     ├── verify_demo.py       # 88 路由 + 响应契约 + 写接口 + 素材存在性验收
-    └── expected_routes.txt  # 真实后端接口清单基线
+    ├── expected_routes.txt  # 真实后端接口清单基线（88 条）
+    ├── docker_verify.md     # Docker 打包验收记录
+    ├── frontend_acceptance.md # 19 页面/页签 + 15 项交互验收记录
+    ├── screenshots/         # 验收截图
+    └── e2e/                 # 可重复浏览器 E2E：run_e2e.py + README.md + last_run.txt
 ```
 
 ---
@@ -106,7 +110,9 @@ python -m uvicorn app.main:app --port 8030
 4. 确保文件名符合现有命名习惯：`main-image-plan-<计划ID>-<hash>.png`、`video-plan-<计划ID>-<hash>.mp4`；
 5. 跑验收脚本，确认响应里的每个 `/uploads/...` 都能在磁盘找到。
 
-演示版不会生成新媒体，上传/同步类接口只维护已有素材的引用关系。
+素材来自完整版 `api/uploads/` 中已生成的文件，演示版只做复制与固定引用，不调用图片/视频模型，也不会生成新文件；上传/同步类接口只维护已有素材的引用关系。
+
+命名与编码注意：`generated/*.png` 的字节实际是 JPEG（magic `ff d8 ff`），FastAPI 按扩展名返回 `image/png`。浏览器可正常显示；若客户端做严格 MIME 校验，应替换素材或改用 `.jpg` 扩展名并同步常量。
 
 ---
 
@@ -126,12 +132,12 @@ python ../tests/verify_demo.py
   "products": 5,
   "stores": 3,
   "agent_tasks": 6,
-  "agent_runs": 2,
+  "agent_runs": 5,
   "status": "ok"
 }
 ```
 
-`agent_runs` 是商品 1 关联的运行数（301、305）；全量固定运行共 5 条。
+`agent_runs` 为全量固定运行数（301–305），共 5 条。
 
 脚本行为：
 
@@ -146,6 +152,27 @@ python ../tests/verify_demo.py
 python -m pip install "httpx<1"
 ```
 
+## 浏览器 E2E
+
+需要验证真实浏览器链路（浏览器 → Next BFF → demo API）时，在仓库根目录执行：
+
+```bash
+python demo/tests/e2e/run_e2e.py
+```
+
+- 自动启动隔离项目 `eoa-e2e`（Web `3020` / API `8050`），跑完拆除并检查端口释放；
+- 期望 `RESULT: 14 passed, 0 failed, 0 skipped`（13 个业务场景 + teardown）；
+- 结果写入 [tests/e2e/last_run.txt](tests/e2e/last_run.txt)，参数与场景说明见 [tests/e2e/README.md](tests/e2e/README.md)；
+- `--no-docker` 只测已启动的栈，且不会重置进程内状态，重复跑前重启演示 API。
+
+## 验收证据
+
+- [tests/verify_demo.py](tests/verify_demo.py)：88 路由与响应契约
+- [tests/docker_verify.md](tests/docker_verify.md)：Compose、镜像、素材与零数据库证据
+- [tests/frontend_acceptance.md](tests/frontend_acceptance.md)：19 页面/页签、15 项交互
+- [tests/screenshots/](tests/screenshots/)：验收截图
+- [tests/e2e/](tests/e2e/)：可重复 E2E 与最近一次运行记录
+
 ---
 
 ## 边界
@@ -154,6 +181,8 @@ python -m pip install "httpx<1"
 - 多进程 / 多副本部署会各自持有一份状态，不适合当作共享后端；
 - 审批与生成即时完成，没有 Celery 队列、重试、超时与断点恢复；
 - 不调用真实模型、不抓取真实竞品链接、不校验真实密码；
+- 时间轴固定在 `DEMO_NOW = 2026-11-20T10:00:00Z`，前端在演示模式下按该快照时间计算审批有效期；
+- `.png` 素材实际为 JPEG 字节、按扩展名返回 `image/png`，仅对严格 MIME 客户端有影响；
 - 固定数据用于演示与联调，不要承接真实经营数据。
 
 更完整的端口、Compose、Docker 与常见问题说明见 [README-DEMO.md](../README-DEMO.md)。

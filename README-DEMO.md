@@ -1,24 +1,54 @@
 # 演示版（Docker，固定数据）
 
-本文件说明 `feature/docker-demo` 分支的交付方式。目标只有一个：**用两条命令把整套工作台跑起来给人看**，不准备数据库、不配置模型密钥、不依赖外网素材服务。
+本文件是 `feature/docker-demo` 分支的**交付与验收指南**。目标只有一个：不准备数据库、不配置模型密钥、不访问外部素材服务，用两条命令把整套工作台跑起来给人看。
 
-> 当前分支只完成了 Docker 交付配置与固定数据后端，**不要求现在执行部署**。需要演示或验收时按本文命令启动即可。
+演示后端在 `demo/api/`，与真实后端共用同一套 HTTP 路径和响应结构；固定数据、素材与验收记录都在 `demo/` 下，模块级说明见 [demo/README.md](demo/README.md)。
 
 ---
 
-## 1. 这个分支是什么
+## 1. 这个分支与工作区隔离
 
-| 项目 | 完整版 | 本演示分支 |
+演示版不是主目录里的一组改动，而是一个**独立的 git worktree**。两个目录共用同一个仓库（同一个 `.git`），各自检出不同分支，互不覆盖：
+
+| | 完整版（主工作区） | 演示版（演示工作区） |
 |---|---|---|
-| 后端 | FastAPI + MySQL + Redis + Celery + PostgreSQL | 独立 FastAPI，纯固定数据 |
-| 数据库 | MySQL 37 张表、Alembic 迁移 | 不连接任何数据库 |
-| 异步任务 | Celery 4 队列 + Beat | 无 Worker，接口即时返回 |
-| 模型能力 | 真实文本 / 图片 / 视频模型调用 | 返回固定诊断、创意与素材地址 |
-| 外部抓取 | 竞品链接抓取、平台授权 | 固定快照与占位授权 |
-| 前端 | Next.js 工作台 + BFF | 同一套前端，登录页预填演示账号 |
-| 启动依赖 | MySQL、Redis、PostgreSQL、Worker | 只有 `api` 与 `web` 两个容器 |
+| 路径 | `D:\workspace\Commerce-Operations-Assistant\Commerce-Operations-Assistant` | `D:\workspace\Commerce-Operations-Assistant-demo` |
+| 分支 | `main` | `feature/docker-demo` |
+| HEAD | `d192d27` | `012b792` + 本轮未提交修复 |
+| 后端 | FastAPI + MySQL + Redis + Celery + PostgreSQL | 独立 FastAPI，固定数据，无数据库 |
+| 启动 | 完整版 `docker-compose.yml` | `docker-compose.demo.yml`（仅 api + web） |
+| 端口 | 见完整版 `.env` | 默认 API `8020` / Web `3000` |
 
-演示后端的 HTTP 路径与响应结构与真实后端保持一致，前端代码不需要为演示版单独分支。固定数据都在 `demo/api/app/` 中，改动代码即可调整演示内容，详见 [demo/README.md](demo/README.md)。
+分支上的两个提交：
+
+- `17debef` feat: 新增固定数据 Docker 演示版（88 接口零数据库依赖）
+- `012b792` fix: 收紧演示接口契约并修复演示版交互反馈
+
+之后的验收修复仍留在工作区，未提交：`web/src/lib/api.ts`、`web/src/app/page.tsx`、`web/src/app/agent/page.tsx`、`web/src/components/approval-countdown.tsx`、`demo/api/app/{common,main}.py`、`demo/api/app/domains/agent.py`、`demo/tests/verify_demo.py`、`demo/tests/docker_verify.md`，以及新增的 `demo/tests/e2e/`、`demo/tests/frontend_acceptance.md`、`demo/tests/screenshots/`。
+
+查看工作区：
+
+```bash
+git worktree list
+# D:/workspace/Commerce-Operations-Assistant/Commerce-Operations-Assistant  d192d27 [main]
+# D:/workspace/Commerce-Operations-Assistant-demo                            012b792 [feature/docker-demo]
+```
+
+新建演示工作区（在已有该分支时）：
+
+```bash
+cd D:/workspace/Commerce-Operations-Assistant/Commerce-Operations-Assistant
+git worktree add D:/workspace/Commerce-Operations-Assistant-demo feature/docker-demo
+```
+
+首次创建分支则用 `git worktree add -b feature/docker-demo D:/workspace/Commerce-Operations-Assistant-demo main`。
+
+隔离要点：
+
+- 两个目录可以同时打开，同一个分支不会在两个 worktree 中同时检出；
+- 因此**不需要也不应该在演示目录执行 `git switch main`**，`main` 已被主工作区占用，Git 会拒绝；
+- 多套 Compose 栈不要抢同一组端口；演示栈默认 `8020/3000`，E2E 使用 `8050/3020`，验收记录使用 `8040/3010`；
+- 演示目录里未提交的修复、`.env.demo`、验收截图都不属于任何提交，删除 worktree 前先备份或提交。
 
 ---
 
@@ -27,31 +57,34 @@
 ### 2.1 前置要求
 
 - Docker Engine 24+ 与 Docker Compose v2（`docker compose version` 可用）
-- 可用端口：默认 `8020`（演示 API）与 `3000`（Web）
+- 默认可用端口：`8020`（演示 API）与 `3000`（Web）
 - 首次构建需要能拉取 Python / Node 基础镜像与依赖包
 
-### 2.2 Docker 启动（Windows / macOS / Linux）
+### 2.2 Docker 启动（推荐）
 
-在仓库根目录执行：
+在演示仓库根目录执行：
 
 ```bash
 cp .env.demo.example .env.demo
 docker compose --env-file .env.demo -f docker-compose.demo.yml up -d --build
 ```
 
-Windows PowerShell 中 `cp` 可换成：
+PowerShell 中复制文件：
 
 ```powershell
 Copy-Item .env.demo.example .env.demo
 ```
 
-构建完成后打开：
+默认打开地址：
 
-- 工作台：<http://127.0.0.1:3000>
-- 演示 API 健康检查：<http://127.0.0.1:8020/health>
-- API 文档：<http://127.0.0.1:8020/docs>
+| 用途 | 地址 |
+|---|---|
+| 工作台 | <http://127.0.0.1:3000> |
+| 演示 API 健康检查 | <http://127.0.0.1:8020/health> |
+| API 文档 | <http://127.0.0.1:8020/docs> |
+| 素材直链示例 | <http://127.0.0.1:8020/uploads/generated/main-image-plan-102-271d81fe8d58431086985fa199270b45.png> |
 
-登录页已预填演示账号：
+演示账号（登录页已预填）：
 
 ```text
 邮箱：owner@demo.local
@@ -75,9 +108,11 @@ docker compose --env-file .env.demo -f docker-compose.demo.yml down
 
 停止不会删除镜像；下次启动可去掉 `--build` 加快速度。固定数据只存在于进程内，**重启后恢复初始状态**。
 
+> 端口被占用或需要与别的验收栈并行时，先按 §8 改 `.env.demo` 的端口与 `NEXT_PUBLIC_API_BASE_URL`，再执行 `up -d --build`。只对 web 执行 `up -d` 可以换宿主机端口，但改公开地址必须重建 web。
+
 ### 2.3 不部署时如何本地联调
 
-不启动 Docker 也可以直接跑演示后端与前端，适合改数据或排查前端问题。
+不启动 Docker 也可以直接跑演示后端与前端，适合改固定数据、排查前端问题或做页面验收。
 
 终端 1，启动演示 API（端口 `8030`，避开 Compose 的 `8020`）：
 
@@ -87,14 +122,14 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --port 8030
 ```
 
-终端 2，启动 Web：
+终端 2，启动 Web（端口 `3001`，避开 Compose 的 `3000`）：
 
 ```bash
 cd web
 npm ci
 API_INTERNAL_BASE_URL=http://127.0.0.1:8030 \
 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8030 \
-npm run dev
+npm run dev -- -p 3001
 ```
 
 Windows PowerShell：
@@ -104,13 +139,15 @@ cd web
 npm ci
 $env:API_INTERNAL_BASE_URL="http://127.0.0.1:8030"
 $env:NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:8030"
-npm run dev
+npm run dev -- -p 3001
 ```
 
-打开 <http://127.0.0.1:3000> 即可。两个地址分工不同：
+打开 <http://127.0.0.1:3001>。两个地址分工不同：
 
-- `API_INTERNAL_BASE_URL`：Next.js BFF 在服务端请求后端，本地指 `8030`，Compose 内指 `http://api:8000`；
-- `NEXT_PUBLIC_API_BASE_URL`：浏览器直接访问后端，用于图片、视频与短链，必须是浏览器可达地址。
+- `API_INTERNAL_BASE_URL`：Next.js BFF 在**服务端**请求后端，本地指 `8030`，Compose 内指 `http://api:8000`；
+- `NEXT_PUBLIC_API_BASE_URL`：**浏览器**直接访问后端，用于图片、视频与短链，必须是浏览器可达地址。
+
+> 验收记录为避开并行任务，曾使用 API `8034` / Web `3001`（前端验收）与 `8040` / `3010`（Docker 验收）。端口本身不影响结论；关键是 `NEXT_PUBLIC_API_BASE_URL` 与浏览器实际访问的 API 端口一致。
 
 ---
 
@@ -139,20 +176,21 @@ npm run dev
 
 关键点：
 
-- 没有 MySQL、Redis、Celery、PostgreSQL，也没有 Worker 进程；
+- 没有 MySQL、Redis、PostgreSQL、Celery，也没有 Worker 进程；`/health` 固定返回 `database=disabled`；
 - 所有写操作只修改演示 API 进程内的列表，容器或进程重启即还原；
 - 固定数据使用统一的 `DEMO_NOW = 2026-11-20T10:00:00Z` 生成相对时间，多次请求结果稳定；
-- 图片与视频已随演示镜像分发，不依赖 `uploads` 命名卷，也不访问外部对象存储。
+- 图片与视频在镜像构建时由 `COPY assets ./assets` 打进 api 镜像，不依赖 `uploads` 命名卷，也不访问外部对象存储；
+- 浏览器侧素材地址在 `next build` 阶段由 `NEXT_PUBLIC_API_BASE_URL` 内联，运行时改环境变量不会生效。
 
 ---
 
-## 4. 覆盖范围
+## 4. 覆盖范围与演示数据
 
-### 4.1 接口
+### 4.1 接口：88 个
 
-演示后端共 **88 个接口**，与真实后端逐条对齐，清单见 [demo/tests/expected_routes.txt](demo/tests/expected_routes.txt)。验收脚本会用 FastAPI 的 OpenAPI 路由表与清单做集合比对，多一条或少一条都会失败。
+演示后端共 **88 个接口**，与真实后端逐条对齐，清单见 [demo/tests/expected_routes.txt](demo/tests/expected_routes.txt)。验收脚本用 FastAPI 的 OpenAPI 路由表与该清单做集合比对，多一条或少一条都会失败。
 
-覆盖的模块：
+覆盖模块：
 
 - 健康检查、登录与当前用户；
 - 店铺、平台账号、库存汇总、库存流水、库存建议；
@@ -163,18 +201,18 @@ npm run dev
 - 工作区、导入预览、4 个 CSV 模板、演示数据初始化；
 - Agent 目录、任务、运行、审批、记忆、会话。
 
-### 4.2 页面
+### 4.2 页面：19 个页面 / 页签
 
 | 路径 | 内容 |
 |---|---|
 | `/` | 首页：店铺视图、商品池、演示与导入入口 |
-| `/products/1` ~ `/products/5` | 商品详情，10 个 Tab：商品&竞品、运营 Agent、诊断、主图、视频、素材库、链接、投放、任务、复盘 |
-| `/stores/1` ~ `/stores/3` | 店铺详情：库存异常提示、店铺商品、库存概览、库存流水、运营流程 |
-| `/agent` | Agent 中心：Agent 入口、任务中心、审批收件箱、结构化记忆、Agent 目录 |
-| `/settings` | 模型设置：文本 / 图片 / 视频三组配置 |
-| `/imports` | 导入中心：商品、SKU 库存、经营数据、字段映射 4 个模板 |
 | `/login` | 登录页，预填演示账号 |
-| `/products/{id}/generation-jobs/{jobId}` | 单条生成任务详情 |
+| `/imports` | 导入中心：4 个模板下载、3 组 CSV 导入 |
+| `/settings` | 模型设置：文本 / 图片 / 视频三组配置与用户管理 |
+| `/stores/1` ~ `/stores/3` | 店铺详情：库存异常提示、店铺商品、库存概览、库存流水、运营流程 |
+| `/products/1` ~ `/products/5` | 商品详情，10 个 Tab：商品&竞品、运营 Agent、诊断、主图、视频、素材库、链接、投放、任务、复盘 |
+| `/products/{id}/generation-jobs/{jobId}` | 单条生成任务详情（商品 1 固定有 1001 图片、1002 视频） |
+| `/agent` | Agent 中心：Agent 入口、任务中心、审批收件箱、结构化记忆、Agent 目录 |
 
 Agent 中心的审批与记忆不是独立路由，而是页面内锚点：
 
@@ -182,22 +220,34 @@ Agent 中心的审批与记忆不是独立路由，而是页面内锚点：
 - `#task-center`：任务列表与取消；
 - `#approval-inbox`：待审批收件箱；
 - `#memory`：结构化记忆；
-- `#catalog`：8 个专业 Agent 与 7 条工作流目录。
+- `#catalog`：1 个协调者 + 8 个专业 Agent + 7 条工作流目录。
 
-### 4.3 素材
+前端验收覆盖其中 **19 个页面/页签组合**，明细见 §6.4。
+
+### 4.3 素材：6 张图片 + 7 段视频
 
 `demo/api/assets/uploads/` 下随镜像分发 **13 个已生成媒体文件**：
 
-- 6 张主图 PNG：`generated/main-image-plan-*.png`
-- 7 段视频 MP4：`generated-videos/video-plan-*.mp4`
+- 6 张主图：`generated/main-image-plan-*.png`
+- 7 段视频：`generated-videos/video-plan-*.mp4`
 
-这些文件来自完整版 `api/uploads/` 中已经生成好的素材，演示版只做复制与固定引用，不调用图片/视频模型。前端通过 `/uploads/...` 静态路径访问，因此浏览器侧的 `NEXT_PUBLIC_API_BASE_URL` 必须正确。
+这些文件来自完整版 `api/uploads/` 中已经生成好的素材，演示版只做复制与固定引用，不调用图片/视频模型。前端通过 `/uploads/...` 静态路径访问。
 
----
+> **MIME 提示**：6 个 `.png` 文件的字节实际是 JPEG（magic `ff d8 ff`），FastAPI `StaticFiles` 按扩展名返回 `image/png`。浏览器可正常显示；若客户端做严格 MIME 校验，需要替换素材或改用 `.jpg` 扩展名。
 
-## 5. 演示数据地图
+引用关系：
 
-### 5.1 店铺与商品
+| 商品 | 主图计划 ID | 视频计划 ID |
+|---|---|---|
+| 1 低糖燕麦饼干 | 102、103 | 106、107 |
+| 2 便携冷萃咖啡液 | 19、20 | 2（两个版本） |
+| 3 轻量保温杯 | 7 | 26 |
+| 4 水润修护面膜 | 95 | 43、99 |
+| 5 蓝牙运动耳机 | 无 | 无 |
+
+文件名与 URL 常量集中在 `demo/api/app/constants.py`，各业务域只引用常量，不要在页面或接口里手写路径。
+
+### 4.4 演示数据地图
 
 | 店铺 ID | 名称 | 平台 | 状态 |
 |---|---|---|---|
@@ -213,7 +263,7 @@ Agent 中心的审批与记忆不是独立路由，而是页面内锚点：
 | 4 | 水润修护面膜 | 2 天猫旗舰店 | 1 张主图 + 2 段视频 |
 | 5 | 蓝牙运动耳机 | 未绑定店铺 | 无素材，状态“待上架” |
 
-### 5.2 Agent 任务、运行与审批
+Agent 任务（101–106）：
 
 | 任务 ID | 工作流 | 对象 | 状态 |
 |---|---|---|---|
@@ -224,6 +274,8 @@ Agent 中心的审批与记忆不是独立路由，而是页面内锚点：
 | 105 | `growth_experiment_flow` | 商品 1 低糖燕麦饼干 | `queued` |
 | 106 | `full_ops_review_flow` | 店铺 1 抖音演示店 | `cancelled` |
 
+运行（301–305）：
+
 | 运行 ID | 任务 | 状态 |
 |---|---|---|
 | 301 | 101 | `completed` |
@@ -231,6 +283,8 @@ Agent 中心的审批与记忆不是独立路由，而是页面内锚点：
 | 303 | 103 | `running` |
 | 304 | 104 | `failed` |
 | 305 | 105 | `cancelled` |
+
+审批（201–204）：
 
 | 审批 ID | 任务 / 运行 | 动作 | 状态 |
 |---|---|---|---|
@@ -244,54 +298,52 @@ Agent 中心的审批与记忆不是独立路由，而是页面内锚点：
 - 用户 3 个：`owner@demo.local`、`operator@demo.local`、`viewer@demo.local`；
 - 工作区 2 个：`电商运营演示空间`（ID 1）、`品牌增长实验室`（ID 2）；
 - Agent 目录：1 个协调者、8 个专业 Agent、7 条工作流；
-- 结构化为记忆 4 条以上，覆盖品牌语气、目标人群等示例。
-
-### 5.3 媒体文件命名
-
-```text
-/uploads/generated/main-image-plan-<计划ID>-<32位hash>.png
-/uploads/generated-videos/video-plan-<计划ID>-<32位hash>.mp4
-```
-
-当前引用关系：
-
-| 商品 | 主图计划 ID | 视频计划 ID |
-|---|---|---|
-| 1 低糖燕麦饼干 | 102、103 | 106、107 |
-| 2 便携冷萃咖啡液 | 19、20 | 2（两个版本） |
-| 3 轻量保温杯 | 7 | 26 |
-| 4 水润修护面膜 | 95 | 43、99 |
-| 5 蓝牙运动耳机 | 无 | 无 |
-
-完整文件名与 URL 常量集中在 `demo/api/app/constants.py`，各业务域只引用常量，不要在页面或接口里手写路径。
-
-### 5.4 推荐演示路径
-
-1. 首页 `/`：看店铺视图与商品池，确认 3 个店铺、5 个商品；
-2. 进入商品 1「低糖燕麦饼干」：商品&竞品 → 诊断；
-3. 看诊断结论，再到「主图」「视频」看已生成素材；
-4. 到「素材库」确认图片/视频可打开（验证 `NEXT_PUBLIC_API_BASE_URL`）；
-5. 到「投放」看投放建议与实验看板；
-6. 到「复盘」看经营数据与复盘报告；
-7. 进入 Agent 中心：先看任务中心 101 的完成记录，再到审批收件箱处理 201 / 202（属于商品 2 的任务 102）；
-8. 到结构化记忆与 Agent 目录收尾。
-
-如果只想演示审批，直接打开 `/agent#approval-inbox`；两条待审批记录处理后会即时变更状态，但不会写入磁盘。
+- 结构化记忆 5 条：4 条 `active`、1 条 `revoked`，覆盖品牌语气、目标人群、库存策略等示例；
+- 生成任务 8 条（1001–1008）：商品 1–4 各有 1 条图片 + 1 条视频，商品 1 对应 1001 图片、1002 视频。
 
 ---
 
-## 6. 验收命令
+## 5. 推荐 5 分钟演示脚本
 
-### 6.1 离线 API 验收（不启动服务、不连数据库）
+按下面顺序走，覆盖“数据 → 素材 → 投放 → 任务 → 审批 → 记忆 → 配置”的完整故事：
+
+| 时间 | 页面 | 讲解点 |
+|---|---|---|
+| 0:00 | `/` | 多平台工作台：3 个店铺、5 个商品；说明无数据库、演示账号与数据边界 |
+| 0:40 | `/products/1?tab=overview` | 商品 1「低糖燕麦饼干」：2 个 SKU、库存、平台映射、竞品监控 |
+| 1:10 | 同页 `?tab=diagnosis` | 固定诊断结论：定位、价格带、痛点与建议 |
+| 1:40 | `?tab=main-images`、`?tab=video`、`?tab=assets` | 2 张主图 + 2 段视频均为真实文件；切到素材库确认可打开、可播放（验证 `NEXT_PUBLIC_API_BASE_URL`） |
+| 2:20 | `?tab=ads` | 投放建议、实验看板与投放实验数据 |
+| 2:50 | `?tab=jobs` | 生成任务 1001（图片）/ 1002（视频），点进详情看结果与事件 |
+| 3:10 | `/agent` | 任务中心：101 完成、102 待审批、103 运行中、104 失败、105 排队、106 已取消 |
+| 3:40 | `/agent#approval-inbox` | 通过 **#202**：页面提示“操作已提交”；任务 102 变为 `completed`，运行 302 收尾，同任务的 #201 自动转为 `cancelled`，待审批箱清空 |
+| 4:10 | `/agent#memory` | 5 条结构化记忆（4 条生效、1 条已撤销），演示撤销一条后从生效列表移除 |
+| 4:30 | `/settings`、`/imports` | 三组模型配置与连通性测试（演示模式固定成功）、4 个 CSV 模板与 3 组导入 |
+| 4:50 | 收尾 | 强调所有写操作只改进程内存，重启即恢复初始数据 |
+
+只想演示审批时，直接打开 <http://127.0.0.1:3000/agent#approval-inbox>。审批决策与同任务剩余审批的联动只改内存，不会写入磁盘；重启 api 后 #201 / #202 会恢复为 `pending`。
+
+---
+
+## 6. 验证与验收
+
+三份证据文件与截图目录：
+
+- [demo/tests/docker_verify.md](demo/tests/docker_verify.md) —— Docker 构建、健康、素材、零数据库证据
+- [demo/tests/frontend_acceptance.md](demo/tests/frontend_acceptance.md) —— 19 个页面/页签与 15 项交互验收
+- [demo/tests/e2e/README.md](demo/tests/e2e/README.md) + [demo/tests/e2e/last_run.txt](demo/tests/e2e/last_run.txt) —— 可重复 E2E 套件与最近一次结果
+- [demo/tests/screenshots/](demo/tests/screenshots/) —— 43 张截图（1440、390、交互成功态、修复前后）
+
+### 6.1 API 契约验收（不启动服务）
 
 ```bash
 cd demo/api
 python ../tests/verify_demo.py
 ```
 
-脚本会检查四件事：路由表与真实后端一致、读接口返回 200 且关键字段齐全、代表性写接口可演示、响应中的每个 `/uploads/...` 素材在磁盘上存在。
+脚本检查：路由表与真实后端一致、读接口返回 200 且关键字段齐全、代表性写接口可演示、响应中的每个 `/uploads/...` 素材在磁盘上存在。
 
-预期输出：
+预期输出（当前实测）：
 
 ```json
 {
@@ -300,62 +352,95 @@ python ../tests/verify_demo.py
   "products": 5,
   "stores": 3,
   "agent_tasks": 6,
-  "agent_runs": 2,
+  "agent_runs": 5,
   "status": "ok"
 }
 ```
 
-`agent_runs` 是商品 1 关联的运行数（301、305），不是全量运行数；全量固定运行共 5 条。
+`agent_runs` 是脚本遍历到的全量固定运行数（301–305），共 5 条。
 
-验收脚本依赖 FastAPI `TestClient`，若当前 Python 环境没有 `httpx`，先执行：
+验收脚本依赖 FastAPI `TestClient`；若当前 Python 环境没有 `httpx`，先执行：
 
 ```bash
 python -m pip install "httpx<1"
 ```
 
-### 6.2 Compose 配置与容器健康
+### 6.2 浏览器 E2E（一条命令）
+
+在仓库根目录执行：
 
 ```bash
-cp .env.demo.example .env.demo
-docker compose --env-file .env.demo -f docker-compose.demo.yml config --quiet
-docker compose --env-file .env.demo -f docker-compose.demo.yml up -d --build
-docker compose --env-file .env.demo -f docker-compose.demo.yml ps
+python demo/tests/e2e/run_e2e.py
 ```
 
-`config --quiet` 无输出即配置合法。`ps` 中 `api` 与 `web` 都应显示 `healthy`：
+脚本会启动隔离的 Compose 项目 `eoa-e2e`（Web `3020` / API `8050`），依次走完登录、首页、商品页签、生成诊断/投放、创建任务、审批、撤销记忆、库存入库、CSV 模板、媒体、退出与清理，最后拆除栈并检查端口释放。
+
+预期结果：
 
 ```text
-NAME                                             STATUS
-ecommerce-operation-assistant-demo-api-1         Up (healthy)
-ecommerce-operation-assistant-demo-web-1         Up (healthy)
+RESULT: 14 passed, 0 failed, 0 skipped
 ```
 
-健康检查：
+最近一次实测见 [demo/tests/e2e/last_run.txt](demo/tests/e2e/last_run.txt)：13 个业务场景 + 1 项 teardown 全部通过；审批场景为 `approved #202; pending before=2 after=0`。
+
+常用参数：
 
 ```bash
-curl -fsS http://127.0.0.1:8020/health
-# {"status":"ok","mode":"demo","database":"disabled"}
-
-curl -fsSI http://127.0.0.1:3000/login | head -n 1
-# HTTP/1.1 200 OK
+python demo/tests/e2e/run_e2e.py --no-build   # 复用镜像
+python demo/tests/e2e/run_e2e.py --keep       # 保留栈便于手工检查
+python demo/tests/e2e/run_e2e.py --no-docker  # 只测已启动的栈
 ```
 
-Web 首次启动需要等待 Next.js 完成启动，健康检查的 `start_period` 为 30 秒；若刚 `up` 完显示 `starting`，等 30~60 秒再看。
+Docker 不可用时会自动回落到本地进程（同一组 `3020/8050` 端口），但 `--no-docker` 不会重置进程内状态，重复跑前需重启演示 API。
+
+### 6.3 Docker 打包验收摘要
+
+依据 [demo/tests/docker_verify.md](demo/tests/docker_verify.md)：
+
+| 项目 | 结果 |
+|---|---|
+| Compose 配置 | `docker compose config` 退出码 0，仅 `api`、`web` 两个服务 |
+| 隔离项目 / 端口 | `eoa-final`，API `8040` / Web `3010`（自定义 `.env.demo`） |
+| 构建 | 缓存命中，构建 + 启动合计 **62 秒**（冷构建更久） |
+| 健康 | `api`、`web` 均 `healthy`，web 在 api healthy 后启动 |
+| 镜像 | API **268 MB**，Web **1.04 GB** |
+| 素材 | 镜像内 13 个文件，逐一下载 **13/13 HTTP 200**，字节非零 |
+| SSR | `/products/1?tab=assets` HTML 中 **26 处** `http://127.0.0.1:8040/uploads/` 引用 |
+| 零数据库 | 镜像内无 `sqlalchemy`/`pymysql`/`psycopg`/`redis`/`celery` 等驱动；API 日志数据库关键字计数 0 |
+| 清理 | `down --remove-orphans` 后容器、网络、端口全部释放 |
+
+### 6.4 前端验收摘要
+
+依据 [demo/tests/frontend_acceptance.md](demo/tests/frontend_acceptance.md)：
+
+- **19 个页面/页签** 全部 HTTP 200，无控制台错误、无 Next.js 错误浮层、无页面级横向溢出；
+- **15/15 项真实浏览器交互**通过，包括此前失败的**审批通过 #202**（#202 → `approved`，任务 102 → `completed`，运行 302 收尾）；
+- 390×844 响应式抽查 8 个页面/页签（另含页签横向滚动截图），无横向溢出，首页头部不再逐字竖排；
+- 图片均 200 `image/png`；视频 `readyState=4`、可播放；
+- `npx tsc --noEmit` 与 `npm run build`（演示环境变量）均退出码 0。
+
+截图目录：[demo/tests/screenshots/](demo/tests/screenshots/)（1440 页面矩阵、390 响应式、交互成功态、倒计时修复前后）。
 
 ---
 
-## 7. 与完整版的差异与限制
+## 7. 已知限制与注意事项
 
 | 限制 | 说明 |
 |---|---|
-| 无真实模型调用 | 诊断、主图、视频脚本、投放建议、复盘均为固定结果；`/model-settings/test` 不访问外部服务 |
+| 无真实模型调用 | 诊断、主图、视频脚本、投放建议、复盘均为固定结果；`/model-settings/test` 不访问外部服务，整个演示后端不发起真实模型或外网请求 |
 | 无真实外链抓取 | 竞品导入、竞品监控、短链落地页使用固定数据或占位跳转 |
 | 无并发与持久化 | 数据在单进程内存中；多副本会各自维护一份状态；重启即还原 |
 | 无异步任务 | 审批、生成、同步都即时完成，不进入 Celery 队列，没有真实进度与重试 |
 | 审批即时生效 | 审批决策只改内存状态，不产生正式对象版本与审计落库 |
-| 登录不校验密码 | 任意非空邮箱与密码均可登录，Token 固定为演示 Token |
+| 登录不校验密码 | 任意非空邮箱与密码均可登录，Token 固定为 `demo-fixed-token` |
 | 素材固定 | 13 个媒体文件随镜像分发，不会生成新文件；上传/同步接口只维护引用 |
-| 模型配置仅演示 | 可选择模型、测试连通性，但不会真正发起模型请求 |
+| 素材语义仅占位 | 图片与视频是历史生成结果直接复用，个别商品的主图/视频内容与商品名称不完全对应（详见 `demo/tests/media_audit.md` §3.3），仅用于演示素材生产链路 |
+| 演示时钟 | 数据时间轴固定在 `DEMO_NOW = 2026-11-20T10:00:00Z`；前端在 `mode=demo` 时用最新 `updated_at` 作为参考时钟，避免真实时间把审批误判为“已过期” |
+| PNG/JPEG MIME | `.png` 文件实际是 JPEG 字节，按扩展名返回 `image/png`；浏览器正常，严格 MIME 客户端需替换素材 |
+| 构建时间 | 缓存命中约 62 秒；冷构建需拉基础镜像、npm 依赖并跑 `next build`，明显更久 |
+| 构建期烘焙 | `NEXT_PUBLIC_API_BASE_URL` 在 `next build` 时内联，改公开地址必须重建 web |
+| 镜像 tag 共享 | `ecommerce-operation-assistant-demo-{api,web}:latest` 是通用 tag，并行栈（如 `eoa-e2e`）会共用；不要在别的栈运行时强制删除镜像 |
+| 依赖未精确锁定 | `requirements.txt` 为范围约束，不同时间重建可能得到不同版本（验收时 fastapi 0.165.0 / uvicorn 0.54.0） |
 
 演示版适合产品讲解、前后端联调与交互验收，**不要用于真实经营数据或对外生产环境**。
 
@@ -363,9 +448,9 @@ Web 首次启动需要等待 Next.js 完成启动，健康检查的 `start_perio
 
 ## 8. 常见问题
 
-### 端口被占用
+### 端口被占用 / 与另一个验收栈冲突
 
-修改 `.env.demo`：
+修改 `.env.demo`（或直接在命令前加环境变量）：
 
 ```bash
 DEMO_API_PORT=8030
@@ -373,7 +458,7 @@ DEMO_WEB_PORT=3001
 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8030
 ```
 
-然后重新启动：
+然后重建：
 
 ```bash
 docker compose --env-file .env.demo -f docker-compose.demo.yml up -d --build
@@ -381,6 +466,25 @@ docker compose --env-file .env.demo -f docker-compose.demo.yml up -d --build
 
 - 只改 `DEMO_WEB_PORT`：重新 `up -d` 即可；
 - 改了 API 端口或 `NEXT_PUBLIC_API_BASE_URL`：必须重建 web，原因见下一条。
+
+常用端口分配（互不冲突）：
+
+| 用途 | API | Web | Compose 项目 |
+|---|---|---|---|
+| README 默认 | `8020` | `3000` | `ecommerce-operation-assistant-demo` |
+| Docker 验收记录 | `8040` | `3010` | `eoa-final` |
+| E2E 套件 | `8050` | `3020` | `eoa-e2e` |
+| 本地无 Docker 联调 | `8030` | `3001` | 无 |
+
+### 改了端口但页面仍请求旧地址
+
+`NEXT_PUBLIC_*` 会在 `next build` 阶段内联进浏览器包，运行时改环境变量不会生效。必须重建 web：
+
+```bash
+docker compose --env-file .env.demo -f docker-compose.demo.yml up -d --build web
+```
+
+可在页面源码或浏览器网络面板确认实际请求的是新地址。
 
 ### 镜像拉取慢
 
@@ -412,14 +516,6 @@ curl -I http://127.0.0.1:8020/uploads/generated/main-image-plan-102-271d81fe8d58
 
 如果 API 端口改过，`NEXT_PUBLIC_API_BASE_URL` 要同步改，并重建 web。
 
-### 改了端口但页面仍请求旧地址
-
-`NEXT_PUBLIC_*` 会在 `next build` 阶段内联进浏览器包，运行时改环境变量不会生效。必须重建 web：
-
-```bash
-docker compose --env-file .env.demo -f docker-compose.demo.yml up -d --build web
-```
-
 ### 登录提示邮箱或密码不正确
 
 演示后端接受任意非空凭据。若仍报错，通常是 web 的 BFF 指向了不可达的 API：
@@ -448,58 +544,83 @@ docker compose --env-file .env.demo -f docker-compose.demo.yml restart api
 python -m pip install "httpx<1"
 ```
 
+### 如何删除演示 worktree
+
+先停栈，再把未提交的验收产物（`demo/tests/e2e/`、`demo/tests/screenshots/`、`demo/tests/frontend_acceptance.md`、`.env.demo`）备份或提交，然后**在主工作区**执行：
+
+```bash
+cd D:/workspace/Commerce-Operations-Assistant/Commerce-Operations-Assistant
+git worktree remove D:/workspace/Commerce-Operations-Assistant-demo
+git worktree prune
+```
+
+有未跟踪文件时 Git 会拒绝删除；确认不再需要后再加 `--force`。删除前请确认 `feature/docker-demo` 的提交已合并或另行保留，否则提交本身仍在仓库对象中，但目录内未提交的修复会丢失。
+
 ---
 
-## 9. 文件清单
+## 9. 文件清单与回滚
 
-### 新增
+### 9.1 新增
 
 | 路径 | 作用 |
 |---|---|
-| [README-DEMO.md](README-DEMO.md) | 本文，演示版交付说明 |
+| [README-DEMO.md](README-DEMO.md) | 本文，演示版交付、验收与运维指南 |
 | [demo/README.md](demo/README.md) | 演示后端模块说明与固定数据维护指南 |
-| `demo/api/app/` | 演示后端应用：入口、通用工具、常量、4 个业务域 |
-| [demo/api/Dockerfile](demo/api/Dockerfile) | 演示后端镜像，仅安装 fastapi + uvicorn |
-| `demo/api/requirements.txt` | 演示后端运行依赖 |
-| `demo/api/assets/uploads/` | 13 个固定图片 / 视频素材 |
-| [demo/tests/verify_demo.py](demo/tests/verify_demo.py) | 88 路由与响应契约验收脚本 |
-| [demo/tests/expected_routes.txt](demo/tests/expected_routes.txt) | 真实后端接口清单基线 |
+| `demo/api/app/` | 演示后端：入口、常量、通用工具、4 个业务域 |
+| [demo/api/Dockerfile](demo/api/Dockerfile) | 演示后端镜像，仅安装 fastapi + uvicorn，素材随镜像分发 |
+| `demo/api/.dockerignore`、`demo/api/requirements.txt` | 构建忽略与运行依赖 |
+| `demo/api/assets/uploads/` | 6 张图片 + 7 段视频，共 13 个固定素材 |
+| [demo/tests/verify_demo.py](demo/tests/verify_demo.py) | 88 路由、响应契约、写接口与素材存在性验收 |
+| [demo/tests/expected_routes.txt](demo/tests/expected_routes.txt) | 真实后端 88 接口清单基线 |
+| [demo/tests/docker_verify.md](demo/tests/docker_verify.md) | Docker 打包验收记录 |
+| [demo/tests/frontend_acceptance.md](demo/tests/frontend_acceptance.md) | 前端页面与交互验收记录 |
+| [demo/tests/e2e/](demo/tests/e2e/) | 可重复浏览器 E2E 套件（`run_e2e.py`、`README.md`、`last_run.txt`） |
+| [demo/tests/screenshots/](demo/tests/screenshots/) | 43 张验收截图 |
 | [docker-compose.demo.yml](docker-compose.demo.yml) | api + web 两服务编排，无中间件 |
 | [.env.demo.example](.env.demo.example) | 演示版端口、公开地址、镜像源模板 |
 
-### 修改
+### 9.2 修改
 
 | 路径 | 改动 |
 |---|---|
 | [web/src/app/login/page.tsx](web/src/app/login/page.tsx) | 登录页预填 `owner@demo.local / demo123456` 并展示演示提示 |
-| `web/.env.example` | 默认后端地址改为演示 API 的 `8020` |
-| `web/src/lib/api.ts` | 默认后端地址回落到 `8020`，区分 BFF 与浏览器地址 |
-| `.gitignore` | 忽略本地生成的 `.env.demo` |
-| [README.md](README.md) | 追加“演示版（Docker，固定数据）”入口章节 |
+| `.gitignore` | 忽略本机 `.env.demo`，放行 `demo/api/assets/uploads/` 入库 |
+| [README.md](README.md) | 追加“演示版（Docker，固定数据）”入口 |
+| `web/src/lib/api.ts` | 新增 `getApiMode()`，按后端 `mode` 判断演示时钟（未改默认后端地址，仍为 `8000`） |
+| `web/src/app/agent/page.tsx`、`web/src/components/approval-countdown.tsx` | 演示模式使用快照参考时间，修复审批被误判“已过期” |
+| `web/src/app/page.tsx` | 首页头部允许换行，修复 390px 文字逐字竖排 |
+| `demo/api/app/**`、`demo/tests/verify_demo.py` | 收紧 88 接口契约、补齐校验与演示反馈 |
+| `web/src/app/**/route.ts` | BFF 表单与操作反馈归一化，保证成功/失败提示一致 |
 
-演示交付本身未改动真实后端的业务代码、数据库结构与测试；仓库中已有的其他改动以 `git status` 为准。
+演示交付未改动真实后端的业务代码、数据库结构与既有测试；未提交的验收修复以 `git status` 为准。
 
----
+### 9.3 回滚 / 切换回完整版
 
-## 10. 回滚 / 切换回完整版
-
-先停掉演示栈：
+主工作区与演示工作区是彼此独立的目录，**切换 = 打开另一个目录**，不需要在演示目录 checkout：
 
 ```bash
+# 停止演示栈
+cd D:/workspace/Commerce-Operations-Assistant-demo
 docker compose --env-file .env.demo -f docker-compose.demo.yml down
-```
 
-再切回主分支：
-
-```bash
-git switch main
-```
-
-完整版依赖 MySQL、Redis、PostgreSQL 与 Worker，按 [README.md](README.md) 的“快速开始”准备 `.env` 与中间件。`.env.demo` 是本机生成且已被忽略的文件，切换分支不会带走，也不会影响完整版配置。
-
-如果演示分支还有未提交的改动，切换前先提交或暂存：
-
-```bash
+# 回到主工作区继续完整版（main 已在此检出）
+cd D:/workspace/Commerce-Operations-Assistant/Commerce-Operations-Assistant
 git status
-git stash push -u -m "wip: docker demo"
+```
+
+完整版依赖 MySQL、Redis、PostgreSQL 与 Worker，按 [README.md](README.md) 的“快速开始”准备 `.env` 与中间件。`.env.demo` 是本机生成且已被忽略的文件，不会影响完整版配置。
+
+如果要把演示改动合入 `main`：
+
+```bash
+cd D:/workspace/Commerce-Operations-Assistant/Commerce-Operations-Assistant
+git merge feature/docker-demo
+```
+
+如果只想丢弃演示工作区（**会丢失未提交的修复、截图与 `.env.demo`**）：
+
+```bash
+cd D:/workspace/Commerce-Operations-Assistant/Commerce-Operations-Assistant
+git worktree remove --force D:/workspace/Commerce-Operations-Assistant-demo
+git worktree prune
 ```

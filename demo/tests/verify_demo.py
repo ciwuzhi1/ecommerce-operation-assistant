@@ -37,6 +37,37 @@ ASSETS = ROOT / "api" / "assets" / "uploads"
 EXPECTED = ROOT / "tests" / "expected_routes.txt"
 client = TestClient(app)
 
+EXPECTED_ROUTES = {
+    line.strip() for line in EXPECTED.read_text(encoding="utf-8").splitlines() if line.strip()
+}
+
+
+def _route_pattern(template: str) -> re.Pattern[str]:
+    parts = []
+    for segment in template.split("/"):
+        if segment.startswith("{") and segment.endswith("}"):
+            parts.append(r"[^/]+")
+        else:
+            parts.append(re.escape(segment))
+    return re.compile("^" + "/".join(parts) + "$")
+
+
+ROUTE_PATTERNS = [
+    (line, line.split(" ", 1)[0], _route_pattern(line.split(" ", 1)[1]))
+    for line in sorted(EXPECTED_ROUTES)
+]
+exercised_routes: set[str] = set()
+
+
+def note_route(method: str, path: str) -> None:
+    """记录实际调用到的期望路由，用于最终校验“88 条路由都被执行过”。"""
+    clean = path.split("?", 1)[0]
+    for line, route_method, pattern in ROUTE_PATTERNS:
+        if route_method == method and pattern.match(clean):
+            exercised_routes.add(line)
+            return
+
+
 failures: list[str] = []
 media_urls: set[str] = set()
 
@@ -67,6 +98,7 @@ RISK_LEVELS = {"R0", "R1", "R2", "R3"}
 WS_STATUSES = {"active", "archived"}
 MEMBERSHIP_STATUSES = {"active", "disabled"}
 DECISIONS = {"approve", "edit_and_approve", "reject"}
+EXPERIMENT_DECISIONS = {"needs_data", "scale", "keep", "pause", "observe"}
 
 ROLE_PERMISSIONS = {
     "owner": {"can_read": True, "can_edit": True, "can_manage_users": True, "can_confirm_ad_actions": True},
@@ -85,6 +117,7 @@ def check(condition: bool, message: str) -> None:
 
 
 def call(method: str, path: str, *, expect: int | tuple[int, ...] = 200, **kwargs: Any) -> Any:
+    note_route(method, path)
     expected = (expect,) if isinstance(expect, int) else expect
     response = client.request(method, path, follow_redirects=False, **kwargs)
     check(
@@ -577,6 +610,7 @@ def validate_experiment_summary(summary: dict[str, Any], where: str) -> None:
     check_date(summary.get("period_start"), f"{where}.period_start", nullable=True)
     check_date(summary.get("period_end"), f"{where}.period_end", nullable=True)
     check_str(summary.get("decision_reason"), f"{where}.decision_reason", non_empty=True)
+    check_enum(summary.get("decision"), EXPERIMENT_DECISIONS, f"{where}.decision")
     _ratio_matches(summary, where)
 
 
@@ -764,6 +798,19 @@ def validate_import_result(result: dict[str, Any], where: str) -> None:
         check_int(row.get("row_number"), f"{where}.row.row_number")
         check_str(row.get("status"), f"{where}.row.status", non_empty=True)
         check_list(row.get("errors"), f"{where}.row.errors")
+        # 行结果里的可选归属字段来自 ProductImportRowResult / SkuInventoryImportRowResult /
+        # PerformanceImportRowResult；只校验实际出现的字段，避免把三种导入模型混为一谈。
+        for key in ("product_id", "sku_id", "record_id"):
+            if key in row:
+                check_int(row.get(key), f"{where}.row.{key}", nullable=True)
+        for key in ("product_name", "store_name", "sku_code", "sku_name"):
+            if key in row:
+                check_str(row.get(key), f"{where}.row.{key}", nullable=True)
+        if row.get("platform") is not None:
+            check_enum(row.get("platform"), PLATFORMS, f"{where}.row.platform")
+        for key in ("period_start", "period_end"):
+            if key in row:
+                check_date(row.get(key), f"{where}.row.{key}", nullable=True)
     check(result.get("total_rows") == len(result.get("rows") or []), f"{where} total_rows 不一致")
 
 
@@ -775,8 +822,10 @@ for path, operations in app.openapi()["paths"].items():
     for method in operations:
         if method.lower() in {"get", "post", "put", "patch", "delete"}:
             actual.add(f"{method.upper()} {path}")
-expected = {line.strip() for line in EXPECTED.read_text(encoding="utf-8").splitlines() if line.strip()}
-check(actual == expected, f"路由不一致：缺少 {sorted(expected - actual)}；多出 {sorted(actual - expected)}")
+check(
+    actual == EXPECTED_ROUTES,
+    f"路由不一致：缺少 {sorted(EXPECTED_ROUTES - actual)}；多出 {sorted(actual - EXPECTED_ROUTES)}",
+)
 
 # ---------------------------------------------------------------------------
 # 2. 读接口与响应契约
@@ -811,6 +860,31 @@ for product in products or []:
                 "generated_assets", "diagnoses", "generation_jobs",
                 "public_link_parse_tasks"):
         check_list(detail.get(key), f"ProductDetail[{product_id}].{key}")
+
+    plan_ids = {plan.get("id") for plan in detail.get("creative_plans") or []}
+    job_ids = {job.get("id") for job in detail.get("generation_jobs") or []}
+    for asset in detail.get("generated_assets") or []:
+        check(
+            asset.get("creative_plan_id") in plan_ids,
+            f"ProductDetail[{product_id}] 素材 {asset.get('id')} 指向不存在的创意方案",
+        )
+        if asset.get("generation_job_id") is not None:
+            check(
+                asset.get("generation_job_id") in job_ids,
+                f"ProductDetail[{product_id}] 素材 {asset.get('id')} 指向不存在的生成任务",
+            )
+    for job in detail.get("generation_jobs") or []:
+        check(
+            job.get("creative_plan_id") in plan_ids,
+            f"ProductDetail[{product_id}] 生成任务 {job.get('id')} 指向不存在的创意方案",
+        )
+        if job.get("status") == "succeeded":
+            check(bool(job.get("result")), f"生成任务 {job.get('id')} 成功但 result 为空")
+            check(job.get("finished_at") is not None, f"生成任务 {job.get('id')} 成功但缺少 finished_at")
+        if job.get("status") == "failed":
+            check(bool(job.get("error")), f"生成任务 {job.get('id')} 失败但缺少 error")
+        for event in job.get("events") or []:
+            check(event.get("job_id") == job.get("id"), f"生成任务 {job.get('id')} 事件归属错误")
 
 detail = details[1]
 check(len(detail["generated_assets"]) >= 2, "商品 1 素材不足")
@@ -994,11 +1068,20 @@ check(len(catalog["tools"]) == 16, "工具目录数量应为 16")
 for agent in catalog["agents"]:
     require_keys(agent, ["key", "version", "description", "tools"], "AgentDefinition")
     check_list(agent.get("tools"), "agent.tools")
+tool_keys = {tool.get("key") for tool in catalog.get("tools") or []}
+check(len(tool_keys) == len(catalog.get("tools") or []), "工具目录 key 重复")
+agent_keys = {agent.get("key") for agent in catalog["agents"]}
+check(len(agent_keys) == len(catalog["agents"]), "Agent key 重复")
+check(catalog["coordinator"].get("key") not in agent_keys, "协调 Agent 不应出现在专业 Agent 列表中")
+for agent in [catalog["coordinator"], *catalog["agents"]]:
+    unknown = set(agent.get("tools") or []) - tool_keys
+    check(not unknown, f"Agent {agent.get('key')} 引用了未登记工具：{sorted(unknown)}")
 for tool in catalog.get("tools") or []:
     require_keys(tool, ["key", "risk_level", "description", "executable"], "ToolDefinition")
     check_enum(tool.get("risk_level"), RISK_LEVELS, "tool.risk_level")
     check_bool(tool.get("executable"), "tool.executable")
     check_str(tool.get("description"), "tool.description", non_empty=True)
+workflow_keys = set()
 for workflow in catalog["workflows"]:
     require_keys(
         workflow,
@@ -1009,6 +1092,10 @@ for workflow in catalog["workflows"]:
     check_enum(workflow.get("default_risk_level"), RISK_LEVELS, "workflow.default_risk_level")
     check_list(workflow.get("agents"), "workflow.agents")
     check_list(workflow.get("required_context_any"), "workflow.required_context_any")
+    workflow_keys.add(workflow.get("key"))
+    unknown_agents = set(workflow.get("agents") or []) - agent_keys
+    check(not unknown_agents, f"工作流 {workflow.get('key')} 引用了未登记 Agent：{sorted(unknown_agents)}")
+check(len(workflow_keys) == len(catalog["workflows"]), "工作流 key 重复")
 
 all_tasks: dict[int, dict[str, Any]] = {}
 for access in workspaces or []:
@@ -1037,6 +1124,28 @@ for access in workspaces or []:
                     run.get("product_id") == task_product,
                     f"运行 {run.get('id')} product 与任务上下文不一致",
                 )
+            if run.get("status") == "awaiting_review":
+                check(
+                    task.get("status") == "awaiting_approval",
+                    f"运行 {run.get('id')} 待复核但任务 {task.get('id')} 状态为 {task.get('status')}",
+                )
+        # 任务状态必须能由它的运行状态解释，避免前端任务中心展示互相矛盾的进度。
+        run_statuses = {run.get("status") for run in task_runs or []}
+        expected_run_status = {
+            "awaiting_approval": "awaiting_review",
+            "running": "running",
+            "completed": "completed",
+            "failed": "failed",
+        }.get(task.get("status"))
+        if expected_run_status is not None:
+            check(
+                expected_run_status in run_statuses,
+                f"任务 {task.get('id')} 状态 {task.get('status')} 但运行状态为 {sorted(run_statuses)}",
+            )
+        if task.get("status") in {"completed", "failed", "cancelled"}:
+            check(task.get("finished_at") is not None, f"终态任务 {task.get('id')} 缺少 finished_at")
+            check(task.get("cancelled_at") is not None or task.get("status") != "cancelled",
+                  f"已取消任务 {task.get('id')} 缺少 cancelled_at")
 
 all_runs: dict[int, dict[str, Any]] = {}
 for run in [run for rows in product_runs.values() for run in rows]:
@@ -1065,6 +1174,42 @@ for approval in approvals or []:
 approved = call("GET", "/api/v1/workspaces/1/agent/approvals?approval_status=approved")
 check(all(item.get("status") == "approved" for item in approved), "approval_status 过滤未生效")
 
+all_approvals = call("GET", "/api/v1/workspaces/1/agent/approvals?approval_status=all")
+check_list(all_approvals, "全部审批列表")
+check(len(all_approvals) >= len(approvals), "approval_status=all 未返回更多记录")
+for approval in all_approvals or []:
+    validate_approval(approval, f"AgentApproval[{approval.get('id')}]")
+    task = all_tasks.get(approval.get("task_id"))
+    run = all_runs.get(approval.get("run_id"))
+    status = approval.get("status")
+    if status == "pending":
+        check(
+            task is not None and task.get("status") == "awaiting_approval",
+            f"待审批 {approval.get('id')} 的任务状态不是 awaiting_approval",
+        )
+        check(
+            run is not None and run.get("status") == "awaiting_review",
+            f"待审批 {approval.get('id')} 的运行状态不是 awaiting_review",
+        )
+    if status in {"approved", "rejected"}:
+        check(approval.get("decided_by_user_id") is not None, f"审批 {approval.get('id')} 缺少决策人")
+        check(approval.get("decided_at") is not None, f"审批 {approval.get('id')} 缺少决策时间")
+    if status == "approved":
+        check(
+            run is not None and run.get("status") in {"completed", "resume_queued"},
+            f"已通过审批 {approval.get('id')} 的运行状态异常",
+        )
+    if status == "rejected":
+        check(run is not None and run.get("status") == "rejected", f"已驳回审批 {approval.get('id')} 的运行状态异常")
+    if status == "expired":
+        check(approval.get("decided_at") is not None, f"已过期审批 {approval.get('id')} 缺少 decided_at")
+        expires = approval.get("expires_at")
+        check(
+            expires is not None
+            and datetime.fromisoformat(expires.replace("Z", "+00:00")) <= DEMO_NOW,
+            f"已过期审批 {approval.get('id')} 的 expires_at 未早于 DEMO_NOW",
+        )
+
 memories = call("GET", "/api/v1/workspaces/1/agent/memories")
 check(len(memories) >= 4, "记忆数量不足")
 for memory in memories or []:
@@ -1086,6 +1231,7 @@ redirect = call("GET", "/api/v1/links/r/demo-oat", expect=307)
 check(redirect.headers.get("location", "").startswith("https://"), "短链未返回落地页跳转")
 
 for name in ("products", "sku-inventory", "performance-records", "field-mapping"):
+    note_route("GET", f"/api/v1/workspace/templates/{name}.csv")
     response = client.get(f"/api/v1/workspace/templates/{name}.csv")
     check(response.status_code == 200, f"模板 {name}.csv 下载失败")
     check(response.content.startswith(b"\xef\xbb\xbf"), f"模板 {name}.csv 缺少 UTF-8 BOM")
@@ -1563,6 +1709,59 @@ if review_target:
     validate_run(reviewed, "ReviewedAgentRun")
     check(len(reviewed["reviews"]) == before + 1, "复核记录未追加")
     check(reviewed["status"] == "completed", "复核通过后运行未完成")
+
+# ---------------------------------------------------------------------------
+# 3.1 404 / 409 回归：错误路径也属于合同的一部分
+# ---------------------------------------------------------------------------
+for missing_path in (
+    "/api/v1/products/999999",
+    "/api/v1/stores/999999",
+    "/api/v1/agent-runs/999999",
+    "/api/v1/workspaces/1/agent/tasks/999999",
+):
+    call("GET", missing_path, expect=404)
+call("PATCH", "/api/v1/users/999999", expect=404, json={"display_name": "不存在"})
+call("GET", "/api/v1/links/r/missing-short-code", expect=404)
+call("PATCH", "/api/v1/products/999999", expect=404, json={"name": "不存在"})
+call("POST", "/api/v1/products/999999/skus", expect=404, json={"sku_code": "X", "name": "X"})
+call("POST", "/api/v1/products/1/skus/999999/inventory-movements", expect=404,
+     json={"movement_type": "inbound", "quantity_delta": 1})
+call("POST", "/api/v1/products/1/creative-plans/999999/images/generate", expect=404)
+call("POST", "/api/v1/products/4/generation-jobs/999999/cancel", expect=404)
+call("POST", "/api/v1/workspaces/1/agent/approvals/999999/decision", expect=404,
+     json={"decision": "approve"})
+call("POST", f"/api/v1/stores/{store_id}/platform-accounts/999999/authorization/start",
+     expect=404, json={"auth_type": "oauth2"})
+
+duplicate = call("POST", "/api/v1/users", expect=409, json={
+    "email": created_user["email"], "display_name": "重复邮箱",
+})
+check_str(duplicate.get("detail"), "重复邮箱响应.detail", non_empty=True)
+call("POST", "/api/v1/workspaces/1/agent/tasks/101/cancel", expect=409)
+call("POST", "/api/v1/workspaces/1/agent/memories/5/revoke", expect=409)
+decided_twice = call(
+    "POST", f"/api/v1/workspaces/1/agent/approvals/{pending['id']}/decision",
+    expect=409, json={"decision": "approve"},
+)
+check(
+    decided_twice.get("code") == "APPR_ALREADY_DECIDED",
+    f"重复审批缺少 APPR_ALREADY_DECIDED 错误码：{decided_twice}",
+)
+expired_approval = next((row for row in all_approvals if row.get("status") == "expired"), None)
+check(expired_approval is not None, "缺少可验证的已过期审批")
+if expired_approval is not None:
+    expired_decision = call(
+        "POST", f"/api/v1/workspaces/1/agent/approvals/{expired_approval['id']}/decision",
+        expect=409, json={"decision": "approve"},
+    )
+    check(
+        expired_decision.get("code") == "APPR_EXPIRED",
+        f"过期审批缺少 APPR_EXPIRED 错误码：{expired_decision}",
+    )
+
+# 全部 88 条路由都必须被本脚本真实调用过，而不只是出现在 OpenAPI 表中。
+uncalled = sorted(EXPECTED_ROUTES - exercised_routes)
+check(not uncalled, f"以下路由未被验收脚本实际调用：{uncalled}")
 
 # ---------------------------------------------------------------------------
 # 4. 素材存在性

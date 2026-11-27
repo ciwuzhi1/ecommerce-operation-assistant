@@ -9,15 +9,26 @@ const APPROVAL_VALIDITY_MS = 24 * 60 * 60 * 1000;
  *
  * 依据 PRD FR-52 与 Q5 决策（有效期 24 小时）：超期未决将自动失效，并联动取消本次运行。
  * 为避免服务端与客户端时间差导致水合不一致，首次渲染只占位，挂载后再启动计时。
+ * referenceNowMs 只由固定数据演示版传入：演示快照使用独立时间轴，
+ * 用它作为基准可避免真实待审批被误显示为「已过期」。
  */
-export function ApprovalCountdown({ expiresAt }: { expiresAt: string | null }) {
+export function ApprovalCountdown({
+  expiresAt,
+  referenceNowMs = null,
+}: {
+  expiresAt: string | null;
+  referenceNowMs?: number | null;
+}) {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    // 挂载时计算一次时钟偏移，之后仍按真实秒数推进，倒计时保持走动。
+    const clockOffset = referenceNowMs === null ? 0 : referenceNowMs - Date.now();
+    const tick = () => setNow(Date.now() + clockOffset);
+    tick();
+    const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [referenceNowMs]);
 
   if (!expiresAt) {
     return (

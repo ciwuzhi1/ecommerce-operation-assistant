@@ -18,7 +18,14 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Query, Request, status
 
-from app.common import find, find_or_none, next_id, not_found, reject
+from app.common import (
+    CodedHTTPException,
+    find,
+    find_or_none,
+    next_id,
+    not_found,
+    reject,
+)
 from app.constants import (
     PRODUCT_COFFEE,
     PRODUCT_CUP,
@@ -151,7 +158,8 @@ PRODUCT_META: dict[int, dict[str, Any]] = {
     },
     PRODUCT_EARBUDS: {
         "name": "蓝牙运动耳机",
-        "store_id": 3,
+        # 商品 5 在 catalog 中未绑定店铺，Agent 上下文保持一致，避免两处演示数据互相矛盾。
+        "store_id": None,
         "price": "199.00",
         "category": "数码/耳机",
         "target_audience": "跑步、健身与通勤听歌人群",
@@ -2150,28 +2158,52 @@ async def decide_approval(
         reject("不支持的审批决策，仅支持 approve / edit_and_approve / reject")
 
     approval = _find_scoped(APPROVALS, workspace_id, approval_id, "审批记录")
-    if approval["status"] != "pending":
-        reject("审批已处理，无法重复决策", code=status.HTTP_409_CONFLICT)
-
     now = ts()
     if _is_expired(approval.get("expires_at")):
-        approval["status"] = "expired"
-        approval["decided_at"] = now
-        approval["updated_at"] = now
-        approval["note"] = "审批已超过有效期，未执行受控动作。"
-        task = find_or_none(TASKS, approval["task_id"])
-        if task is not None:
-            task["status"] = "cancelled"
-            task["cancelled_at"] = now
-            task["finished_at"] = now
-            task["updated_at"] = now
-            _task_result_update(task, "审批超时失效，任务已取消。")
-        run = find_or_none(RUNS, approval["run_id"])
-        if run is not None:
-            run["status"] = "cancelled"
-            run["finished_at"] = now
-            run["updated_at"] = now
-        return copy.deepcopy(approval)
+        # 与真实后端一致：过期优先于重复决策判断，返回 409 + APPR_EXPIRED。
+        if approval["status"] == "pending":
+            approval["status"] = "expired"
+            approval["decided_at"] = now
+            approval["updated_at"] = now
+            approval["note"] = "审批已超过有效期，未执行受控动作。"
+            task = find_or_none(TASKS, approval["task_id"])
+            if task is not None:
+                task["status"] = "cancelled"
+                task["cancelled_at"] = now
+                task["finished_at"] = now
+                task["updated_at"] = now
+                _task_result_update(task, "审批超时失效，任务已取消。")
+            run = find_or_none(RUNS, approval["run_id"])
+            if run is not None:
+                run["status"] = "cancelled"
+                run["finished_at"] = now
+                run["updated_at"] = now
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT, "Approval has expired", code="APPR_EXPIRED"
+        )
+    if approval["status"] != "pending":
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "Approval target is no longer awaiting review",
+            code="APPR_ALREADY_DECIDED",
+        )
+    approval_task = find_or_none(TASKS, approval["task_id"])
+    approval_run = find_or_none(RUNS, approval["run_id"])
+    if (
+        approval_task is not None
+        and approval_task["status"] != "awaiting_approval"
+    ) or (
+        approval_run is not None
+        and (
+            approval_run["status"] != "awaiting_review"
+            or approval_run.get("cancel_requested_at") is not None
+        )
+    ):
+        raise CodedHTTPException(
+            status.HTTP_409_CONFLICT,
+            "Approval target is no longer awaiting review",
+            code="APPR_ALREADY_DECIDED",
+        )
 
     edited_output: dict[str, Any] | None = None
     edited_value = data.get("edited_output")

@@ -31,6 +31,21 @@ def not_found(resource: str, row_id: int) -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{resource}不存在：{row_id}")
 
 
+class CodedHTTPException(HTTPException):
+    """携带机器可读错误码的 HTTP 异常（对齐真实后端 app.core.errors.CodedHTTPException）。"""
+
+    def __init__(
+        self,
+        status_code: int,
+        detail: str,
+        *,
+        code: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(status_code=status_code, detail=detail, headers=headers)
+        self.code = code
+
+
 def reject(detail: str, *, code: int = status.HTTP_400_BAD_REQUEST) -> None:
     """演示模式下的输入校验失败：统一抛 HTTPException。"""
     raise HTTPException(status_code=code, detail=detail)

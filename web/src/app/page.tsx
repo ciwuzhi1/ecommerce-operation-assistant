@@ -88,22 +88,22 @@ export default async function Home({ searchParams }: HomeProps) {
   return (
     <main className="min-h-screen bg-[#f7f8fb] px-5 py-6 text-slate-950 lg:px-8">
       <div className="mx-auto flex max-w-7xl flex-col gap-6">
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Link
             href="/agent"
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-cyan-700 px-3 text-sm font-medium text-white hover:bg-cyan-800"
+            className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-cyan-700 px-3 text-sm font-medium text-white hover:bg-cyan-800"
           >
             <Bot className="h-4 w-4" aria-hidden="true" />
             Agent 中心
           </Link>
           {currentUser ? (
             <form action="/logout" method="post" className="inline-flex items-center gap-2">
-              <span className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600">
+              <span className="inline-flex h-9 items-center whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600">
                 {currentUser.display_name}
               </span>
               <button
                 type="submit"
-                className="inline-flex h-9 items-center justify-center rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 退出
               </button>
@@ -111,14 +111,14 @@ export default async function Home({ searchParams }: HomeProps) {
           ) : (
             <Link
               href="/login"
-              className="inline-flex h-9 items-center justify-center rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               登录
             </Link>
           )}
           <Link
             href="/settings"
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             <Settings className="h-4 w-4" aria-hidden="true" />
             模型配置
