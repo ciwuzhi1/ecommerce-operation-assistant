@@ -2614,7 +2614,7 @@ def generate_video_script_plans(
 # ---------------------------------------------------------------------------
 @router.post(
     "/products/{product_id}/creative-plans/{creative_plan_id}/images/generate",
-    status_code=status.HTTP_201_CREATED,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 def generate_plan_image(product_id: int, creative_plan_id: int) -> dict[str, Any]:
     """为指定主图方案生成图片；演示环境直接返回成功任务。"""
@@ -2627,7 +2627,7 @@ def generate_plan_image(product_id: int, creative_plan_id: int) -> dict[str, Any
 
 @router.post(
     "/products/{product_id}/creative-plans/{creative_plan_id}/videos/generate",
-    status_code=status.HTTP_201_CREATED,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 def generate_plan_video(product_id: int, creative_plan_id: int) -> dict[str, Any]:
     """为指定视频脚本生成成片；演示环境直接返回成功任务。"""
@@ -2657,7 +2657,10 @@ def cancel_generation_job(product_id: int, job_id: int) -> dict[str, Any]:
     return job
 
 
-@router.post("/products/{product_id}/generation-jobs/{job_id}/retry")
+@router.post(
+    "/products/{product_id}/generation-jobs/{job_id}/retry",
+    status_code=status.HTTP_202_ACCEPTED,
+)
 def retry_generation_job(product_id: int, job_id: int) -> dict[str, Any]:
     """重试失败任务；演示环境直接重跑并返回成功结果。"""
     _require_product(product_id)

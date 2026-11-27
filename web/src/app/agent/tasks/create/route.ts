@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   const formData = await request.formData();
   const workspaceId = positiveInteger(formData.get("workspace_id"));
   if (workspaceId === null) {
-    return redirectToAgent(request, null, "failed");
+    return redirectToAgent(null, "failed");
   }
   const productId = positiveInteger(formData.get("product_id"));
   const storeId = positiveInteger(formData.get("store_id"));
@@ -33,16 +33,20 @@ export async function POST(request: Request) {
     }),
   });
   const result = response.ok ? "created" : await extractAgentErrorCode(response);
-  return redirectToAgent(request, workspaceId, result);
+  return redirectToAgent(workspaceId, result);
 }
 
 /** 重定向到Agent，封装当前页面重复使用的转换或展示规则，并统一处理空值边界。 */
-function redirectToAgent(request: Request, workspaceId: number | null, result: string) {
-  const target = new URL("/agent", request.url);
-  if (workspaceId !== null) target.searchParams.set("workspace", String(workspaceId));
-  target.searchParams.set("result", result);
-  target.hash = "task-center";
-  return NextResponse.redirect(target, 303);
+function redirectToAgent(workspaceId: number | null, result: string) {
+  // 用相对 Location 而不是 new URL("/agent", request.url)：开发/容器环境里
+  // request.url 的 host 可能是 localhost，绝对跳转会把 127.0.0.1 的会话 Cookie 丢掉。
+  const params = new URLSearchParams();
+  if (workspaceId !== null) params.set("workspace", String(workspaceId));
+  params.set("result", result);
+  return new NextResponse(null, {
+    status: 303,
+    headers: { Location: `/agent?${params.toString()}#task-center` },
+  });
 }
 
 /** 正整数，把不可信表单值转换为正整数，非法值返回 null。 */

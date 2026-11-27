@@ -20,9 +20,13 @@ export async function POST(request: Request, context: RouteContext) {
     );
     result = response.ok ? "cancelled" : await extractAgentErrorCode(response);
   }
-  const target = new URL("/agent", request.url);
-  if (valid) target.searchParams.set("workspace", String(workspaceId));
-  target.searchParams.set("result", result);
-  target.hash = "task-center";
-  return NextResponse.redirect(target, 303);
+  // 用相对 Location 而不是 new URL("/agent", request.url)：开发/容器环境里
+  // request.url 的 host 可能是 localhost，绝对跳转会把 127.0.0.1 的会话 Cookie 丢掉。
+  const params = new URLSearchParams();
+  if (valid) params.set("workspace", String(workspaceId));
+  params.set("result", result);
+  return new NextResponse(null, {
+    status: 303,
+    headers: { Location: `/agent?${params.toString()}#task-center` },
+  });
 }

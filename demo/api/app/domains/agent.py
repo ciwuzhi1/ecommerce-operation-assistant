@@ -305,9 +305,31 @@ WORKFLOWS: list[dict[str, Any]] = [
     },
 ]
 
+# 工具目录与真实后端 ToolDefinitionRead 对齐：key / risk_level / description / executable。
+# 演示环境不提供真实执行适配以外的能力，16 项工具均标记为可用（与 EXECUTABLE_TOOL_KEYS 一致）。
+TOOLS: list[dict[str, Any]] = [
+    {"key": "product.read", "risk_level": "R0", "description": "读取商品与经营上下文", "executable": True},
+    {"key": "store.read", "risk_level": "R0", "description": "读取店铺组合与经营上下文", "executable": True},
+    {"key": "competitor.read", "risk_level": "R0", "description": "读取竞品与监控快照", "executable": True},
+    {"key": "competitor.monitor.run", "risk_level": "R1", "description": "生成竞品监控快照", "executable": True},
+    {"key": "diagnosis.draft", "risk_level": "R1", "description": "生成商品诊断草稿", "executable": True},
+    {"key": "creative.plan.draft", "risk_level": "R1", "description": "生成可编辑创意方案", "executable": True},
+    {"key": "content.image.generate", "risk_level": "R1", "description": "调用图片供应商生成候选素材", "executable": True},
+    {"key": "content.video.generate", "risk_level": "R1", "description": "调用视频供应商生成候选素材", "executable": True},
+    {"key": "promotion.link.draft", "risk_level": "R1", "description": "生成推广链接配置草稿", "executable": True},
+    {"key": "ad.recommendation.draft", "risk_level": "R1", "description": "生成投放建议草稿", "executable": True},
+    {"key": "ad.experiment.create", "risk_level": "R2", "description": "创建正式投放实验", "executable": True},
+    {"key": "performance.review.draft", "risk_level": "R1", "description": "生成周期经营复盘草稿", "executable": True},
+    {"key": "inventory.read", "risk_level": "R0", "description": "读取 SKU 与库存状态", "executable": True},
+    {"key": "inventory.advice.draft", "risk_level": "R1", "description": "生成库存建议草稿", "executable": True},
+    {"key": "inventory.adjust", "risk_level": "R3", "description": "写入真实库存调整流水", "executable": True},
+    {"key": "artifact.persist", "risk_level": "R2", "description": "采用草稿并写入正式业务对象", "executable": True},
+]
+
 CATALOG: dict[str, Any] = {
     "coordinator": COORDINATOR,
     "agents": AGENTS,
+    "tools": TOOLS,
     "workflows": WORKFLOWS,
 }
 
@@ -1949,7 +1971,7 @@ def list_tasks(
 
 @router.post(
     "/workspaces/{workspace_id}/agent/tasks",
-    status_code=status.HTTP_201_CREATED,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 def create_task(
     workspace_id: int,
@@ -2362,7 +2384,7 @@ def list_product_agent_runs(
 
 @router.post(
     "/products/{product_id}/agent-runs",
-    status_code=status.HTTP_201_CREATED,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 def create_product_agent_run(
     product_id: int,
@@ -2396,7 +2418,10 @@ def get_agent_run(run_id: int) -> dict[str, Any]:
     return copy.deepcopy(find(RUNS, run_id, resource="Agent 运行"))
 
 
-@router.post("/agent-runs/{run_id}/review")
+@router.post(
+    "/agent-runs/{run_id}/review",
+    status_code=status.HTTP_202_ACCEPTED,
+)
 def review_agent_run(
     run_id: int,
     payload: Annotated[dict[str, Any] | None, Body()] = None,

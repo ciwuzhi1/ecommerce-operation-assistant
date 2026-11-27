@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     redirect("/?create=failed");
   }
 
-  redirect("/");
+  redirect("/?create=created");
 }
 
 

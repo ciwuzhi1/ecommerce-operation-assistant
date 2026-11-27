@@ -93,6 +93,9 @@ type ProductDetailPageProps = {
     adReason?: string;
     // 短视频脚本生成的结果参数，避免点了「生成脚本」后没有任何反馈。
     videoScripts?: string;
+    // 诊断与投放建议生成的结果参数。
+    diagnosis?: string;
+    ads?: string;
   }>;
 };
 
@@ -352,6 +355,17 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
                 </form>
               ) : null}
             </div>
+
+            {resolvedSearchParams?.diagnosis === "ok" ? (
+              <div className="mt-5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+                诊断已更新，下方展示最新一版结果。
+              </div>
+            ) : null}
+            {resolvedSearchParams?.diagnosis === "failed" ? (
+              <div className="mt-5 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                诊断生成失败，请确认商品信息和竞品样本已保存。
+              </div>
+            ) : null}
 
             {latestDiagnosis ? (
               <div className="mt-5 grid gap-4">
@@ -629,6 +643,16 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
 
         {activeTab === "ads" ? (
         <section className="rounded-md border border-slate-200 bg-white p-6">
+          {resolvedSearchParams?.ads === "ok" ? (
+            <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+              投放建议已更新，下方展示最新一条建议。
+            </div>
+          ) : null}
+          {resolvedSearchParams?.ads === "failed" ? (
+            <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              投放建议生成失败，请先确认诊断、素材和经营数据已保存。
+            </div>
+          ) : null}
           <AdWorkflowPanel product={product} />
           <AdLinkRecommendationPanel
             links={product.promotion_links}

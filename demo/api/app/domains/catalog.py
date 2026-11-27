@@ -1046,8 +1046,19 @@ COMPETITOR_MONITORS: list[dict[str, Any]] = [
 ]
 
 
-# 公开链接解析任务只由导入接口追加，商品详情里的任务列表由 creative 域提供。
+# 公开链接解析任务由创意域统一持有：商品详情和 link-parse-tasks/{id}/run
+# 都读取同一份列表，避免新建任务在详情里不可见、也不能被执行。
 LINK_PARSE_TASKS: list[dict[str, Any]] = []
+
+
+def _link_parse_task_rows() -> list[dict[str, Any]]:
+    """优先复用创意域的公开链接解析任务列表，保持 ID 与详情视图一致。"""
+    try:
+        from app.domains import creative
+    except (ImportError, AttributeError):
+        return LINK_PARSE_TASKS
+    rows = getattr(creative, "PUBLIC_LINK_PARSE_TASKS", None)
+    return rows if isinstance(rows, list) else LINK_PARSE_TASKS
 
 
 # ---------------------------------------------------------------------------
@@ -1707,8 +1718,9 @@ def create_competitor_url_import_task(
     platform = _text(data.get("platform")) or "douyin"
 
     competitor = _import_competitor_from_url(product_id, data)
+    tasks = _link_parse_task_rows()
     task = {
-        "id": next_id(LINK_PARSE_TASKS),
+        "id": next_id(tasks),
         "product_id": product_id,
         "task_type": "competitor_import",
         "url": url,
@@ -1728,7 +1740,7 @@ def create_competitor_url_import_task(
         "created_at": ts(),
         "updated_at": ts(),
     }
-    LINK_PARSE_TASKS.append(task)
+    tasks.append(task)
     return task
 
 

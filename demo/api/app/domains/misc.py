@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import copy
 import csv
+from datetime import date
+from io import StringIO
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Query, status
@@ -29,7 +31,6 @@ from app.constants import (
     USER_OPERATOR,
     USER_OWNER,
     USER_VIEWER,
-    date_str,
     ts,
 )
 
@@ -273,27 +274,105 @@ PRODUCT_IDS_BY_NAME: dict[str, int] = {
 IMPORTED_PRODUCT_ID_BASE = 6
 IMPORTED_SKU_ID_BASE = 7
 
+# 平台编码必须是真实 Platform 枚举值，导入行不允许把中文平台名直接回填到响应。
+PLATFORM_VALUES = {
+    "douyin",
+    "taobao",
+    "tmall",
+    "pinduoduo",
+    "jd",
+    "tiktok_shop",
+    "amazon",
+    "other",
+}
 
-def _csv_cells(line: str) -> list[str]:
-    """拆一行 CSV；优先用标准库处理引号内的逗号，解析失败时退化为普通拆分。"""
+PRODUCT_IDS_BY_EXTERNAL_ID: dict[str, int] = {
+    "demo-oat-cookie": PRODUCT_OAT,
+    "demo-coldbrew": PRODUCT_COFFEE,
+    "tmall-cup-500": PRODUCT_CUP,
+    "tmall-mask-10": PRODUCT_MASK,
+}
+
+
+def _read_csv_records(csv_text: str) -> list[tuple[int, dict[str, str]]]:
+    """按表头解析 CSV，返回 (行号, 规范化字段字典)。
+
+    真实后端使用 csv.DictReader 按列名取值，导入方可以调整列顺序或省略可选列；
+    演示后端按同样的口径解析，避免位置假设把 period_end 读成 impressions 之类的错位。
+    """
+    reader = csv.DictReader(StringIO(csv_text.lstrip(UTF8_BOM)))
+    records: list[tuple[int, dict[str, str]]] = []
+    for row_number, row in enumerate(reader, start=2):
+        if not row or not any(str(value or "").strip() for value in row.values()):
+            continue
+        normalized: dict[str, str] = {}
+        for key, value in row.items():
+            if key is None:
+                continue
+            normalized[str(key).strip().lower().lstrip(UTF8_BOM)] = str(value or "").strip()
+        records.append((row_number, normalized))
+    return records
+
+
+def _value(row: dict[str, str], *keys: str) -> str:
+    """按候选列名取值（兼容中英文表头），缺失时返回空字符串。"""
+    for key in keys:
+        value = row.get(key.lower())
+        if value is not None:
+            return value
+    return ""
+
+
+def _optional(value: str) -> str | None:
+    return value or None
+
+
+def _parse_platform(value: str, errors: list[str]) -> str | None:
+    """平台编码必须落在 Platform 枚举内，否则该行标记为错误行。"""
+    normalized = value.strip().lower()
+    if normalized in PLATFORM_VALUES:
+        return normalized
+    errors.append(f"platform/平台 不支持：{value}")
+    return None
+
+
+def _parse_decimal(value: str, field: str, errors: list[str]) -> str | None:
+    """金额按两位小数字符串校验，非法值记录错误。"""
+    if not value:
+        return None
     try:
-        return [cell.strip() for cell in next(csv.reader([line]))]
-    except (csv.Error, StopIteration):
-        return [cell.strip() for cell in line.split(",")]
+        number = float(value)
+    except ValueError:
+        errors.append(f"{field} 必须是数字")
+        return None
+    if number < 0:
+        errors.append(f"{field} 不能小于 0")
+        return None
+    return f"{number:.2f}"
 
 
-def _csv_data_lines(csv_text: str) -> list[str]:
-    """去掉 BOM 和表头，只保留非空数据行；演示模式不做复杂换行转义。"""
-    lines = [line for line in csv_text.lstrip(UTF8_BOM).splitlines() if line.strip()]
-    return lines[1:] if lines else []
+def _parse_int(value: str, field: str, errors: list[str]) -> int | None:
+    if not value:
+        return None
+    try:
+        number = int(value)
+    except ValueError:
+        errors.append(f"{field} 必须是整数")
+        return None
+    if number < 0:
+        errors.append(f"{field} 不能小于 0")
+        return None
+    return number
 
 
-def _iter_csv_rows(csv_text: str) -> list[tuple[int, list[str]]]:
-    """返回 (行号, 单元格) 列表；行号从 2 开始，与真实后端的 DictReader 口径一致。"""
-    return [
-        (row_number, _csv_cells(line))
-        for row_number, line in enumerate(_csv_data_lines(csv_text), start=2)
-    ]
+def _parse_date(value: str, field: str, errors: list[str]) -> str | None:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        errors.append(f"{field} 必须是 YYYY-MM-DD")
+        return None
 
 
 def _import_args(payload: dict[str, Any] | None) -> tuple[str, bool]:
@@ -306,81 +385,147 @@ def _import_args(payload: dict[str, Any] | None) -> tuple[str, bool]:
 
 
 def _import_response(rows: list[dict[str, Any]], commit: bool) -> dict[str, Any]:
-    """组装三个导入接口共用的结果结构：演示数据全部有效，不产生错误行。"""
+    """组装三个导入接口共用的结果结构，统计口径与真实后端一致。"""
     return {
         "commit": commit,
         "total_rows": len(rows),
-        "valid_rows": len(rows),
-        "created_count": len(rows) if commit else 0,
-        "error_count": 0,
+        "valid_rows": sum(1 for row in rows if row["status"] in {"valid", "created"}),
+        "created_count": sum(1 for row in rows if row["status"] == "created"),
+        "error_count": sum(1 for row in rows if row["status"] == "error"),
         "rows": rows,
     }
 
 
+def _row_status(commit: bool, errors: list[str]) -> str:
+    if errors:
+        return "error"
+    return "created" if commit else "valid"
+
+
 def _product_import_rows(csv_text: str, commit: bool) -> list[dict[str, Any]]:
-    """商品导入行：表头顺序为 store_name,platform,name,...。"""
+    """商品导入行：按表头读取 store_name/platform/name 等字段。"""
     rows: list[dict[str, Any]] = []
-    for index, (row_number, cells) in enumerate(_iter_csv_rows(csv_text)):
-        store_name = cells[0] if len(cells) > 0 else None
-        platform = (cells[1] if len(cells) > 1 else None) or "douyin"
-        product_name = cells[2] if len(cells) > 2 else None
+    for index, (row_number, cells) in enumerate(_read_csv_records(csv_text)):
+        errors: list[str] = []
+        store_name = _value(cells, "store_name", "店铺")
+        platform = _parse_platform(_value(cells, "platform", "平台") or "douyin", errors)
+        product_name = _value(cells, "name", "商品名称")
+        if not product_name:
+            errors.append("name/商品名称 不能为空")
+        status = _row_status(commit, errors)
         rows.append(
             {
                 "row_number": row_number,
-                "status": "created" if commit else "valid",
-                "errors": [],
+                "status": status,
+                "errors": errors,
                 # 预览阶段尚未创建商品，product_id 保持 None，与真实后端一致。
-                "product_id": IMPORTED_PRODUCT_ID_BASE + index if commit else None,
-                "product_name": product_name or None,
-                "store_name": store_name or None,
+                "product_id": IMPORTED_PRODUCT_ID_BASE + index
+                if status == "created"
+                else None,
+                "product_name": _optional(product_name),
+                "store_name": _optional(store_name),
                 "platform": platform,
             }
         )
     return rows
 
 
+def _find_product_id(product_name: str, external_product_id: str) -> int | None:
+    """商品归属优先按名称解析，其次按平台商品 ID 解析。"""
+    if product_name and product_name in PRODUCT_IDS_BY_NAME:
+        return PRODUCT_IDS_BY_NAME[product_name]
+    if external_product_id:
+        return PRODUCT_IDS_BY_EXTERNAL_ID.get(external_product_id)
+    return None
+
+
 def _sku_inventory_import_rows(csv_text: str, commit: bool) -> list[dict[str, Any]]:
-    """SKU 库存导入行：表头顺序为 product_name,sku_code,sku_name,...。"""
+    """SKU 库存导入行：按表头读取商品、SKU 与库存字段。"""
     rows: list[dict[str, Any]] = []
-    for index, (row_number, cells) in enumerate(_iter_csv_rows(csv_text)):
-        product_name = cells[0] if len(cells) > 0 else None
-        sku_code = cells[1] if len(cells) > 1 else None
-        sku_name = cells[2] if len(cells) > 2 else None
+    for index, (row_number, cells) in enumerate(_read_csv_records(csv_text)):
+        errors: list[str] = []
+        product_name = _value(cells, "product_name", "商品名称")
+        sku_code = _value(cells, "sku_code", "SKU编码")
+        sku_name = _value(cells, "sku_name", "规格名称")
+        product_id = _find_product_id(
+            product_name,
+            _value(cells, "external_product_id", "平台商品id"),
+        )
+        if not product_name:
+            errors.append("product_name/商品名称 不能为空")
+        elif product_id is None:
+            errors.append(f"找不到商品：{product_name}")
+        if not sku_code:
+            errors.append("sku_code/SKU编码 不能为空")
+        if not sku_name:
+            errors.append("sku_name/规格名称 不能为空")
+        _parse_decimal(_value(cells, "price", "售价"), "price", errors)
+        _parse_decimal(_value(cells, "cost", "成本"), "cost", errors)
+        _parse_int(_value(cells, "initial_quantity", "初始库存"), "initial_quantity", errors)
+        _parse_int(_value(cells, "warning_threshold", "预警线"), "warning_threshold", errors)
+        status = _row_status(commit, errors)
         rows.append(
             {
                 "row_number": row_number,
-                "status": "created" if commit else "valid",
-                "errors": [],
-                "product_id": PRODUCT_IDS_BY_NAME.get(product_name or "", PRODUCT_OAT),
-                "product_name": product_name or None,
+                "status": status,
+                "errors": errors,
+                "product_id": product_id,
+                "product_name": _optional(product_name),
                 # 预览阶段不分配 SKU ID，提交后才给出新 ID。
-                "sku_id": IMPORTED_SKU_ID_BASE + index if commit else None,
-                "sku_code": sku_code or None,
-                "sku_name": sku_name or None,
+                "sku_id": IMPORTED_SKU_ID_BASE + index if status == "created" else None,
+                "sku_code": _optional(sku_code),
+                "sku_name": _optional(sku_name),
             }
         )
     return rows
 
 
 def _performance_import_rows(csv_text: str, commit: bool) -> list[dict[str, Any]]:
-    """经营数据导入行：表头顺序为 product_name,external_product_id,period_start,period_end,...。"""
+    """经营数据导入行：按表头（含中文别名）读取商品与周期字段。"""
     rows: list[dict[str, Any]] = []
-    for index, (row_number, cells) in enumerate(_iter_csv_rows(csv_text)):
-        product_name = cells[0] if len(cells) > 0 else None
-        period_start = cells[2] if len(cells) > 2 else None
-        period_end = cells[3] if len(cells) > 3 else None
+    for index, (row_number, cells) in enumerate(_read_csv_records(csv_text)):
+        errors: list[str] = []
+        product_name = _value(cells, "product_name", "商品名称")
+        external_product_id = _value(cells, "external_product_id", "平台商品id")
+        product_id = _find_product_id(product_name, external_product_id)
+        if not product_name and not external_product_id:
+            errors.append("product_name 或 external_product_id 必须填写一个")
+        elif product_id is None:
+            errors.append(f"找不到商品：{external_product_id or product_name}")
+        period_start = _parse_date(
+            _value(cells, "period_start", "start_date", "start", "日期", "开始日期"),
+            "period_start",
+            errors,
+        )
+        period_end = _parse_date(
+            _value(cells, "period_end", "end_date", "end", "结束日期"),
+            "period_end",
+            errors,
+        )
+        if period_start is None and not errors:
+            errors.append("period_start 不能为空")
+        if period_end is None:
+            period_end = period_start
+        for field, *aliases in (
+            ("impressions", "曝光"),
+            ("clicks", "点击"),
+            ("conversions", "成交"),
+        ):
+            _parse_int(_value(cells, field, *aliases), field, errors)
+        for field, *aliases in (("spend", "花费"), ("revenue", "成交额")):
+            _parse_decimal(_value(cells, field, *aliases), field, errors)
+        status = _row_status(commit, errors)
         rows.append(
             {
                 "row_number": row_number,
-                "status": "created" if commit else "valid",
-                "errors": [],
-                "product_id": PRODUCT_IDS_BY_NAME.get(product_name or "", PRODUCT_OAT),
-                "product_name": product_name or None,
-                # 缺失周期时回落到相对演示时间，保证响应字段稳定可展示。
-                "period_start": period_start or date_str(days_ago=7),
-                "period_end": period_end or date_str(days_ago=1),
+                "status": status,
+                "errors": errors,
+                "product_id": product_id,
+                "product_name": _optional(product_name),
+                "period_start": period_start,
+                "period_end": period_end,
                 # 预览阶段不分配记录 ID，提交后才给出新 ID。
-                "record_id": 1 + index if commit else None,
+                "record_id": 1 + index if status == "created" else None,
             }
         )
     return rows

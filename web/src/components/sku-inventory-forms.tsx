@@ -8,7 +8,7 @@ export function SkuCreateForm({ canEdit = true, productId }: { canEdit?: boolean
     // SKU 创建会同步初始化库存档案，只读账号不展示入口，避免误导用户以为可写。
     return (
       <div>
-        <h2 className="text-lg font-semibold text-slate-950">鏂板缓 SKU</h2>
+        <h2 className="text-lg font-semibold text-slate-950">新建 SKU</h2>
         <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
           当前账号为只读权限，不能新建 SKU。
         </p>

@@ -50,7 +50,13 @@ const workflow = [
 ];
 
 type HomeProps = {
-  searchParams?: Promise<{ platform?: string; store?: string; demo?: string }>;
+  searchParams?: Promise<{
+    platform?: string;
+    store?: string;
+    demo?: string;
+    create?: string;
+    storeStatus?: string;
+  }>;
 };
 
 /** 渲染首页页面；在服务端加载业务数据，并把交互交给对应表单或客户端组件。 */
@@ -184,6 +190,32 @@ export default async function Home({ searchParams }: HomeProps) {
         <section className={`grid gap-6 ${canEdit ? "xl:grid-cols-[360px_1fr]" : ""}`}>
           {canEdit ? (
             <div className="flex flex-col gap-6">
+              {query.storeStatus === "created" || query.storeStatus === "failed" ? (
+                <div
+                  className={`rounded-md border px-3 py-2 text-sm ${
+                    query.storeStatus === "created"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-rose-200 bg-rose-50 text-rose-700"
+                  }`}
+                >
+                  {query.storeStatus === "created"
+                    ? "店铺已创建，可以在店铺视图中继续补充商品。"
+                    : "店铺创建失败，请检查店铺名称、平台和负责人信息。"}
+                </div>
+              ) : null}
+              {query.create === "created" || query.create === "failed" ? (
+                <div
+                  className={`rounded-md border px-3 py-2 text-sm ${
+                    query.create === "created"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-rose-200 bg-rose-50 text-rose-700"
+                  }`}
+                >
+                  {query.create === "created"
+                    ? "商品已创建，可以在商品池中继续补充竞品和素材。"
+                    : "商品创建失败，请检查商品名称、平台和售价格式。"}
+                </div>
+              ) : null}
               <div className="rounded-md border border-slate-200 bg-white p-5">
                 <StoreCreateForm />
               </div>
