@@ -1,0 +1,75 @@
+name: ecommerce-operation-assistant-demo
+
+# =============================================================================
+# 电商运营助手 · 固定数据演示版（Docker Compose）
+#
+# 与 docker-compose.yml（完整交付版）的区别：
+#   - 只有 api + web 两个服务；
+#   - 不启动 MySQL / Redis / PostgreSQL / Celery Worker；
+#   - 后端所有接口返回固定演示数据，写操作只改进程内状态；
+#   - 图片与视频素材已随镜像分发，不依赖 uploads 命名卷。
+#
+# 启动：
+#   cp .env.demo.example .env.demo
+#   docker compose --env-file .env.demo -f docker-compose.demo.yml up -d --build
+# 打开：http://127.0.0.1:3000
+# 演示账号：owner@demo.local / demo123456（任意密码也可登录）
+# =============================================================================
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  api:
+    image: ecommerce-operation-assistant-demo-api:latest
+    build:
+      context: ./demo/api
+      dockerfile: Dockerfile
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    restart: unless-stopped
+    init: true
+    logging: *default-logging
+    environment:
+      DEMO_MODE: "true"
+    ports:
+      - "${DEMO_API_PORT:-8020}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  web:
+    image: ecommerce-operation-assistant-demo-web:latest
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        # 浏览器直接访问演示后端（图片/视频、短链都走这个地址），构建期烘焙。
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://127.0.0.1:8020}
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-slim}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    restart: unless-stopped
+    init: true
+    logging: *default-logging
+    environment:
+      # BFF（服务端）走 compose 内网直连 api 服务。
+      API_INTERNAL_BASE_URL: http://api:8000
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://127.0.0.1:8020}
+    ports:
+      - "${DEMO_WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s

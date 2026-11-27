@@ -234,5 +234,20 @@ npx tsc --noEmit                    # 类型检查
 npm run build                       # 生产构建
 ```
 
+---
+
+## 演示版（Docker，固定数据）
+
+如果只想把整套工作台跑起来演示，不需要 MySQL / Redis / PostgreSQL，也不需要模型密钥，可切换到 `feature/docker-demo` 分支使用固定数据演示版：
+
+```bash
+cp .env.demo.example .env.demo
+docker compose --env-file .env.demo -f docker-compose.demo.yml up -d --build
+```
+
+打开 <http://127.0.0.1:3000>，演示账号 `owner@demo.local / demo123456`（任意非空密码均可）。演示后端共 88 个接口，写操作只改进程内状态，重启即还原。
+
+完整的启动方式、架构、数据地图、验收命令与限制说明见 **[README-DEMO.md](README-DEMO.md)**；演示后端模块说明见 [demo/README.md](demo/README.md)。
+
 
 
