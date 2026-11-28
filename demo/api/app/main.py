@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.domains import agent, catalog, creative, misc
+from app.domains import agent, catalog, copilot, creative, misc
 
 API_DIR = Path(__file__).resolve().parents[1]
 UPLOADS_DIR = API_DIR / "assets" / "uploads"
@@ -42,7 +42,7 @@ app.add_middleware(
 )
 
 app.include_router(misc.public_router)
-for module in (agent, catalog, creative, misc):
+for module in (agent, catalog, copilot, creative, misc):
     app.include_router(module.router, prefix="/api/v1")
 
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)

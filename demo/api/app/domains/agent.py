@@ -475,23 +475,182 @@ def _workflow_or_none(workflow_key: str | None) -> dict[str, Any] | None:
     return None
 
 
+# 意图信号表：按“用户最终想做的业务动作”加权，避免单个通用词抢先。
+# 元组顺序即平分时的优先级（前面优先）：
+# 库存 > 竞品 > 复盘 > 投放 > 全店 > 创意 > 诊断。
+_ROUTE_SIGNALS: tuple[tuple[str, dict[str, int]], ...] = (
+    (
+        "inventory_risk_flow",
+        {
+            "库存": 4,
+            "缺货": 5,
+            "断货": 5,
+            "补货": 5,
+            "补一下": 5,
+            "盘点": 4,
+            "盘一遍": 4,
+            "积压": 5,
+            "压货": 5,
+            "周转": 5,
+            "仓库": 4,
+            "没货": 5,
+            "安全库存": 5,
+            "调拨": 5,
+            "要清": 4,
+            "剩多少": 4,
+            "inventory": 2,
+        },
+    ),
+    (
+        "competitor_intelligence_flow",
+        {
+            "竞品": 6,
+            "对手": 6,
+            "同行": 5,
+            "友商": 5,
+            "同类目": 5,
+            "对标": 5,
+            "监控": 3,
+            "降价": 2,
+            "上新": 2,
+            "新品": 2,
+            "同款": 4,
+            "competitor": 2,
+            "monitor": 2,
+        },
+    ),
+    (
+        "operations_review_flow",
+        {
+            "复盘": 6,
+            "经营分析": 6,
+            "经营情况": 5,
+            "总结": 5,
+            "月底": 5,
+            "周报": 5,
+            "月报": 5,
+            "销售数据": 5,
+            "gmv": 5,
+            "销售": 2,
+            "卖得咋样": 4,
+            "卖得怎么样": 4,
+            "30天": 3,
+            "周期": 3,
+            "performance": 2,
+        },
+    ),
+    (
+        "growth_experiment_flow",
+        {
+            "投放": 5,
+            "广告": 5,
+            "实验": 5,
+            "推广": 5,
+            "roi": 5,
+            "roas": 5,
+            "出价": 5,
+            "预算": 3,
+            "跑量": 4,
+            "测图": 4,
+            "测一下": 3,
+            "小额试试": 4,
+            "点击率有没有帮助": 3,
+            "流量": 2,
+            "直播间": 2,
+            "a/b": 4,
+            "投产": 4,
+            "ad": 2,
+        },
+    ),
+    (
+        "full_ops_review_flow",
+        {
+            "全店": 4,
+            "巡检": 4,
+            "全面检查": 5,
+            "体检": 5,
+            "所有商品": 5,
+            "整体盘": 5,
+            "盘一盘": 4,
+            "从商品到库存": 5,
+            "运营体检": 5,
+            "排查": 4,
+            "店铺整体": 4,
+            "整体": 2,
+            "店里": 2,
+            "异常": 2,
+            "组合": 2,
+            "portfolio": 2,
+        },
+    ),
+    (
+        "creative_production_flow",
+        {
+            "主图": 5,
+            "详情页": 3,
+            "文案": 4,
+            "脚本": 5,
+            "短视频": 5,
+            "视频": 4,
+            "图片": 4,
+            "素材": 4,
+            "生成": 2,
+            "重做": 4,
+            "拍摄": 4,
+            "封面": 4,
+            "海报": 5,
+            "重新做一版": 5,
+            "准备一套": 4,
+            "content": 2,
+        },
+    ),
+    (
+        "product_diagnosis_flow",
+        {
+            "诊断": 5,
+            "转化": 5,
+            "点击率": 5,
+            "分析": 2,
+            "优化": 2,
+            "问题出在哪": 4,
+            "卖不动": 4,
+            "卖得没以前好": 4,
+            "评价一般": 4,
+            "差点意思": 4,
+            "怎么回事": 3,
+            "为什么": 3,
+            "看看问题": 3,
+            "问题": 2,
+        },
+    ),
+)
+
+
+def _route_intent_scored(intent: str | None) -> tuple[dict[str, Any], int, list[str]]:
+    """加权匹配工作流，返回 (工作流, 得分, 命中的信号词)。
+
+    零命中时兜底商品诊断；得分用于前端解释“为什么选这条工作流”。
+    """
+    normalized = (intent or "").strip().lower().replace(" ", "").replace("　", "")
+    best_key: str | None = None
+    best_score = 0
+    best_hits: list[str] = []
+    for workflow_key, signals in _ROUTE_SIGNALS:
+        hits = [keyword for keyword in signals if keyword in normalized]
+        score = sum(signals[keyword] for keyword in hits)
+        # 严格大于：平分时保留信号表里更靠前的业务动作。
+        if score > best_score:
+            best_key, best_score, best_hits = workflow_key, score, hits
+    workflow = _workflow_or_none(best_key) if best_key else None
+    if workflow is None:
+        workflow = _workflow_or_none("product_diagnosis_flow") or WORKFLOWS[0]
+        return workflow, 0, []
+    return workflow, best_score, best_hits
+
+
 def _route_intent(intent: str | None) -> dict[str, Any]:
-    """演示版意图路由：按关键词选择工作流，兜底商品诊断。"""
-    normalized = (intent or "").strip().lower()
-    keyword_routes: tuple[tuple[tuple[str, ...], str], ...] = (
-        (("库存", "缺货", "补货", "盘点", "inventory"), "inventory_risk_flow"),
-        (("竞品", "对手", "competitor", "monitor"), "competitor_intelligence_flow"),
-        (("投放", "广告", "实验", "推广", "ad "), "growth_experiment_flow"),
-        (("复盘", "经营分析", "performance"), "operations_review_flow"),
-        (("全店", "巡检", "组合", "portfolio"), "full_ops_review_flow"),
-        (("图片", "视频", "素材", "脚本", "content"), "creative_production_flow"),
-    )
-    for keywords, workflow_key in keyword_routes:
-        if any(keyword in normalized for keyword in keywords):
-            workflow = _workflow_or_none(workflow_key)
-            if workflow is not None:
-                return workflow
-    return _workflow_or_none("product_diagnosis_flow") or WORKFLOWS[0]
+    """演示版意图路由：加权匹配已注册工作流，零命中兜底商品诊断。"""
+    return _route_intent_scored(intent)[0]
 
 
 def _version_manifest(workflow: dict[str, Any]) -> dict[str, Any]:

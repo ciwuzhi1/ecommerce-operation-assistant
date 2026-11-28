@@ -17,7 +17,7 @@
 | HEAD | `d192d27` | 以 `git log -1` 为准（验收基线 `cade12b`，随后追加最终验收报告提交） |
 | 后端 | FastAPI + MySQL + Redis + Celery + PostgreSQL | 独立 FastAPI，固定数据，无数据库 |
 | 启动 | 完整版 `docker-compose.yml` | `docker-compose.demo.yml`（仅 api + web） |
-| 端口 | 见完整版 `.env` | 默认 API `8020` / Web `3000` |
+| 端口 | 见完整版 `.env` | 默认 API `8020` / Web `3000`；本机现场演示用 `8021` / `3010` |
 
 分支上的提交：
 
@@ -85,6 +85,8 @@ Copy-Item .env.demo.example .env.demo
 | API 文档 | <http://127.0.0.1:8020/docs> |
 | 素材直链示例 | <http://127.0.0.1:8020/uploads/generated/main-image-plan-102-271d81fe8d58431086985fa199270b45.png> |
 
+> 本机已为现场演示配置好 `.env.demo`（Web `3010` / API `8021`），与占用 `3000` 的主开发服务器隔离；**不要再次执行上面的 `cp` 覆盖它**，直接运行 §3 的 `start-demo.cmd` 即可。
+
 演示账号（登录页已预填）：
 
 ```text
@@ -109,7 +111,7 @@ docker compose --env-file .env.demo -f docker-compose.demo.yml down
 
 停止不会删除镜像；下次启动可去掉 `--build` 加快速度。固定数据只存在于进程内，**重启后恢复初始状态**。
 
-> 端口被占用或需要与别的验收栈并行时，先按 §8 改 `.env.demo` 的端口与 `NEXT_PUBLIC_API_BASE_URL`，再执行 `up -d --build`。只对 web 执行 `up -d` 可以换宿主机端口，但改公开地址必须重建 web。
+> 端口被占用或需要与别的验收栈并行时，先按 §9 改 `.env.demo` 的端口与 `NEXT_PUBLIC_API_BASE_URL`，再执行 `up -d --build`。只对 web 执行 `up -d` 可以换宿主机端口，但改公开地址必须重建 web。
 
 ### 2.3 不部署时如何本地联调
 
@@ -152,7 +154,90 @@ npm run dev -- -p 3001
 
 ---
 
-## 3. 架构与数据流
+## 3. AI 运营指挥中心（现场演示）
+
+`/copilot` 把 Agent 能力收敛成一条可讲解的演示主线，适合 5–10 分钟现场展示。
+
+**访问地址**：<http://127.0.0.1:3010/copilot>（登录后从首页右上角「AI 指挥中心」进入，账号同 §2.2）
+
+**6 条预置指令**：
+
+| 指令 | 演示重点 |
+|---|---|
+| 商品诊断 | 商品定位、价格带与痛点结论 |
+| 创意素材 | 主图 / 视频方案与已生成素材 |
+| 库存巡检 | 库存风险与补货建议 |
+| 投放实验 | 投放建议、实验分组与效果看板 |
+| 竞品监控 | 竞品价格与卖点变化 |
+| 全店巡检 | 多店铺经营异常汇总 |
+
+**一键演示**：点击右上角「一键演示」，系统自动运行「商品诊断」指令并自动批准审批闸门，完整走完 意图识别 → 多 Agent 编排 → 图片/视频产物 → 人工审批 → 写入完成；其余 5 条指令可单条点击「运行」。所有结果均来自固定数据，不调用真实模型。
+
+**素材随镜像分发**：6 张图片与 7 段视频已打包进 `demo/api` 镜像的 `assets/uploads/`，页面直接从 `/uploads/...` 读取，不依赖外部图床或对象存储。
+
+**与主工作区隔离**：演示栈使用 API `8021` / Web `3010`，主工作区开发服务器 `3000` 与本机演示 API `8020` 不受影响，两套栈可同时运行。
+
+启动（Windows 双击，或在仓库根目录执行）：
+
+```bat
+start-demo.cmd
+```
+
+停止：
+
+```bat
+stop-demo.cmd
+```
+
+### 云服务器部署（单端口）
+
+把本目录上传到云服务器（或 `git clone` 后切到 `feature/docker-demo`），在仓库根目录执行：
+
+```bash
+docker compose -f docker-compose.cloud.yml up -d --build
+```
+
+默认只暴露 Web 的 **80** 端口，访问：
+
+```text
+http://<服务器公网 IP>/copilot
+```
+
+如果 80 已被占用，指定 `WEB_PORT`：
+
+```bash
+WEB_PORT=8080 docker compose -f docker-compose.cloud.yml up -d --build
+# 访问 http://<服务器公网 IP>:8080/copilot
+```
+
+- 安全组只需要放行 80（或你设置的 `WEB_PORT`）；
+- API 不发布宿主端口，图片、视频、推广短链由 Next.js 的 `/uploads` 与 `/api/v1` 反向代理到内网 `api:8000`；
+- `/health` 同样由 Web 代理，部署后可直接访问 `http://<服务器公网 IP>/health` 做健康检查；
+- 不需要在构建期填写公网 IP，也不需要对外暴露 8021；
+- 固定数据在容器内，重启恢复初始快照；13 个图片/视频素材随镜像分发，不依赖外网。
+
+部署后可运行验收（把地址换成服务器地址）：
+
+```bash
+COPILOT_WEB_URL=http://<服务器公网 IP> \
+COPILOT_API_URL=http://<服务器公网 IP> \
+  python demo/tests/copilot_acceptance.py
+
+python demo/tests/copilot_routing_matrix.py --url http://<服务器公网 IP>
+```
+
+### 汇报材料
+
+| 文件 | 用途 |
+|---|---|
+| `demo/AI运营指挥中心-管理层汇报.pptx` | 12 页 PPT，含讲稿备注，适合现场投影 |
+| `demo/AI运营指挥中心-管理层汇报.pdf` | 同内容 PDF，方便预览或发群 |
+| `demo/AI运营指挥中心-多智能体协作业务方案.pdf` | 业务层多智能体协作方案，含角色分工、协作机制、前后端解耦 |
+| `demo/DEMO-SCRIPT.md` | 两分钟现场演示讲解稿 |
+
+---
+
+## 4. 架构与数据流
 
 ```text
 ┌──────────────────────────────┐
@@ -185,9 +270,9 @@ npm run dev -- -p 3001
 
 ---
 
-## 4. 覆盖范围与演示数据
+## 5. 覆盖范围与演示数据
 
-### 4.1 接口：88 个
+### 5.1 接口：88 个
 
 演示后端共 **88 个接口**，与真实后端逐条对齐，清单见 [demo/tests/expected_routes.txt](demo/tests/expected_routes.txt)。验收脚本用 FastAPI 的 OpenAPI 路由表与该清单做集合比对，多一条或少一条都会失败。
 
@@ -202,7 +287,7 @@ npm run dev -- -p 3001
 - 工作区、导入预览、4 个 CSV 模板、演示数据初始化；
 - Agent 目录、任务、运行、审批、记忆、会话。
 
-### 4.2 页面：19 个页面 / 页签
+### 5.2 页面：19 个页面 / 页签
 
 | 路径 | 内容 |
 |---|---|
@@ -223,9 +308,9 @@ Agent 中心的审批与记忆不是独立路由，而是页面内锚点：
 - `#memory`：结构化记忆；
 - `#catalog`：1 个协调者 + 8 个专业 Agent + 7 条工作流目录。
 
-前端验收覆盖其中 **19 个页面/页签组合**，明细见 §6.4。
+前端验收覆盖其中 **19 个页面/页签组合**，明细见 §7.4。
 
-### 4.3 素材：6 张图片 + 7 段视频
+### 5.3 素材：6 张图片 + 7 段视频
 
 `demo/api/assets/uploads/` 下随镜像分发 **13 个已生成媒体文件**：
 
@@ -248,7 +333,7 @@ Agent 中心的审批与记忆不是独立路由，而是页面内锚点：
 
 文件名与 URL 常量集中在 `demo/api/app/constants.py`，各业务域只引用常量，不要在页面或接口里手写路径。
 
-### 4.4 演示数据地图
+### 5.4 演示数据地图
 
 | 店铺 ID | 名称 | 平台 | 状态 |
 |---|---|---|---|
@@ -304,7 +389,7 @@ Agent 任务（101–106）：
 
 ---
 
-## 5. 推荐 5 分钟演示脚本
+## 6. 推荐 5 分钟演示脚本
 
 按下面顺序走，覆盖“数据 → 素材 → 投放 → 任务 → 审批 → 记忆 → 配置”的完整故事：
 
@@ -326,7 +411,7 @@ Agent 任务（101–106）：
 
 ---
 
-## 6. 验证与验收
+## 7. 验证与验收
 
 三份证据文件与截图目录：
 
@@ -335,7 +420,7 @@ Agent 任务（101–106）：
 - [demo/tests/e2e/README.md](demo/tests/e2e/README.md) + [demo/tests/e2e/last_run.txt](demo/tests/e2e/last_run.txt) —— 可重复 E2E 套件与最近一次结果
 - [demo/tests/screenshots/](demo/tests/screenshots/) —— 43 张截图（1440、390、交互成功态、修复前后）
 
-### 6.1 API 契约验收（不启动服务）
+### 7.1 API 契约验收（不启动服务）
 
 ```bash
 cd demo/api
@@ -366,7 +451,7 @@ python ../tests/verify_demo.py
 python -m pip install "httpx<1"
 ```
 
-### 6.2 浏览器 E2E（一条命令）
+### 7.2 浏览器 E2E（一条命令）
 
 在仓库根目录执行：
 
@@ -394,7 +479,7 @@ python demo/tests/e2e/run_e2e.py --no-docker  # 只测已启动的栈
 
 Docker 不可用时会自动回落到本地进程（同一组 `3020/8050` 端口），但 `--no-docker` 不会重置进程内状态，重复跑前需重启演示 API。
 
-### 6.3 Docker 打包验收摘要
+### 7.3 Docker 打包验收摘要
 
 依据 [demo/tests/docker_verify.md](demo/tests/docker_verify.md)：
 
@@ -410,7 +495,7 @@ Docker 不可用时会自动回落到本地进程（同一组 `3020/8050` 端口
 | 零数据库 | 镜像内无 `sqlalchemy`/`pymysql`/`psycopg`/`redis`/`celery` 等驱动；API 日志数据库关键字计数 0 |
 | 清理 | `down --remove-orphans` 后容器、网络、端口全部释放 |
 
-### 6.4 前端验收摘要
+### 7.4 前端验收摘要
 
 依据 [demo/tests/frontend_acceptance.md](demo/tests/frontend_acceptance.md)：
 
@@ -424,7 +509,7 @@ Docker 不可用时会自动回落到本地进程（同一组 `3020/8050` 端口
 
 ---
 
-## 7. 已知限制与注意事项
+## 8. 已知限制与注意事项
 
 | 限制 | 说明 |
 |---|---|
@@ -447,7 +532,7 @@ Docker 不可用时会自动回落到本地进程（同一组 `3020/8050` 端口
 
 ---
 
-## 8. 常见问题
+## 9. 常见问题
 
 ### 端口被占用 / 与另一个验收栈冲突
 
@@ -559,9 +644,9 @@ git worktree prune
 
 ---
 
-## 9. 文件清单与回滚
+## 10. 文件清单与回滚
 
-### 9.1 新增
+### 10.1 新增
 
 | 路径 | 作用 |
 |---|---|
@@ -579,8 +664,10 @@ git worktree prune
 | [demo/tests/screenshots/](demo/tests/screenshots/) | 43 张验收截图 |
 | [docker-compose.demo.yml](docker-compose.demo.yml) | api + web 两服务编排，无中间件 |
 | [.env.demo.example](.env.demo.example) | 演示版端口、公开地址、镜像源模板 |
+| [start-demo.cmd](start-demo.cmd)、[stop-demo.cmd](stop-demo.cmd) | Windows 一键启动 / 停止演示栈 |
+| `.env.demo` | 本机生成且已被忽略的端口与镜像源配置（现场演示用 `3010/8021`） |
 
-### 9.2 修改
+### 10.2 修改
 
 | 路径 | 改动 |
 |---|---|
@@ -595,7 +682,7 @@ git worktree prune
 
 演示交付未改动真实后端的业务代码、数据库结构与既有测试；验收修复与证据均已提交，`git status` 应为空。
 
-### 9.3 回滚 / 切换回完整版
+### 10.3 回滚 / 切换回完整版
 
 主工作区与演示工作区是彼此独立的目录，**切换 = 打开另一个目录**，不需要在演示目录 checkout：
 

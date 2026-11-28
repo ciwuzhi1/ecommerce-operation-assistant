@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%232dd4bf'/%3E%3Cpath d='M55 14 29 56h19l-4 30 27-43H52z' fill='%23020617'/%3E%3C/svg%3E">
+  <title>AI 运营指挥中心 · 管理层汇报</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css">
+  <style>
+    :root {
+      --ink: #e2e8f0;
+      --muted: #94a3b8;
+      --teal: #2dd4bf;
+      --amber: #fbbf24;
+      --panel: rgba(15, 23, 42, 0.72);
+      --line: rgba(148, 163, 184, 0.18);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: #020617;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background-image:
+        radial-gradient(60rem 32rem at 12% -8%, rgba(45, 212, 191, 0.12), transparent 62%),
+        radial-gradient(48rem 30rem at 100% 10%, rgba(251, 191, 36, 0.08), transparent 60%),
+        linear-gradient(180deg, #020617 0%, #020617 55%, #01040d 100%);
+      background-attachment: fixed;
+    }
+
+    button { font: inherit; }
+
+    .deck-nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      border-bottom: 1px solid var(--line);
+      background: rgba(2, 6, 23, 0.92);
+      backdrop-filter: blur(12px);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 10px 16px;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      width: 34px;
+      height: 34px;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9px;
+      color: #020617;
+      background: linear-gradient(135deg, var(--teal), #67e8f9);
+      box-shadow: 0 0 24px rgba(45, 212, 191, 0.28);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 6px 11px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.7);
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+      transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .btn:hover {
+      color: #f8fafc;
+      border-color: rgba(45, 212, 191, 0.55);
+      background: rgba(15, 23, 42, 0.95);
+    }
+
+    .btn:focus-visible,
+    .slide:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 2px;
+    }
+
+    .btn[aria-pressed="true"] {
+      color: #042f2e;
+      border-color: var(--teal);
+      background: var(--teal);
+    }
+
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .kbd {
+      display: inline-block;
+      min-width: 17px;
+      padding: 2px 4px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 4px;
+      color: #94a3b8;
+      font-size: 10px;
+      line-height: 1;
+      text-align: center;
+    }
+
+    #progressTrack {
+      position: fixed;
+      inset: 0 0 auto 0;
+      z-index: 60;
+      height: 3px;
+      background: rgba(45, 212, 191, 0.12);
+      pointer-events: none;
+    }
+
+    #progressBar {
+      width: 10%;
+      height: 100%;
+      background: linear-gradient(90deg, #2dd4bf, #fbbf24);
+      box-shadow: 0 0 12px rgba(45, 212, 191, 0.6);
+      transition: width 0.25s ease;
+    }
+
+    .deck-main {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 12px 44px;
+    }
+
+    .stage-shell {
+      width: min(96vw, 1280px);
+      container-type: inline-size;
+    }
+
+    .slide {
+      position: relative;
+      display: none;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      flex-direction: column;
+      overflow: hidden;
+      padding: clamp(18px, 3.1cqw, 42px) clamp(18px, 3.7cqw, 50px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: clamp(12px, 1.25cqw, 18px);
+      background:
+        linear-gradient(140deg, rgba(15, 23, 42, 0.94) 0%, rgba(8, 16, 34, 0.98) 62%, rgba(3, 8, 20, 1) 100%);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .slide.active {
+      display: flex;
+      animation: slideIn 0.28s ease-out;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(7px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .slide-head { flex: 0 0 auto; }
+
+    .eyebrow {
+      margin: 0 0 clamp(4px, 0.55cqw, 8px);
+      color: var(--teal);
+      font-size: clamp(9px, 0.92cqw, 12px);
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    .slide-title {
+      margin: 0;
+      color: #f8fafc;
+      font-size: clamp(22px, 3.35cqw, 44px);
+      font-weight: 700;
+      line-height: 1.16;
+      letter-spacing: -0.015em;
+    }
+
+    .slide-sub {
+      margin: clamp(5px, 0.7cqw, 10px) 0 0;
+      color: var(--muted);
+      font-size: clamp(11px, 1.18cqw, 15px);
+      line-height: 1.6;
+    }
+
+    .bullet {
+      display: flex;
+      gap: clamp(7px, 0.75cqw, 10px);
+      margin: 0;
+      color: #dbe5f1;
+      font-size: clamp(12px, 1.27cqw, 16px);
+      line-height: 1.55;
+    }
+
+    .bullet + .bullet { margin-top: clamp(7px, 0.85cqw, 12px); }
+
+    .bullet .dot {
+      flex: 0 0 auto;
+      width: clamp(5px, 0.5cqw, 7px);
+      height: clamp(5px, 0.5cqw, 7px);
+      margin-top: 0.55em;
+      border-radius: 99px;
+      background: var(--teal);
+      box-shadow: 0 0 8px rgba(45, 212, 191, 0.55);
+    }
+
+    .bullet.amber .dot { background: var(--amber); box-shadow: 0 0 8px rgba(251, 191, 36, 0.55); }
+
+    .bullet-sm {
+      color: #94a3b8;
+      font-size: clamp(10px, 0.99cqw, 13px);
+      line-height: 1.55;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: clamp(9px, 1cqw, 14px);
+      background: var(--panel);
+    }
+
+    .card-title {
+      margin: 0;
+      color: #f1f5f9;
+      font-size: clamp(13px, 1.33cqw, 18px);
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .card-text {
+      margin: clamp(3px, 0.4cqw, 6px) 0 0;
+      color: var(--muted);
+      font-size: clamp(10px, 0.96cqw, 13px);
+      line-height: 1.55;
+    }
+
+    .stat-num {
+      color: #f8fafc;
+      font-size: clamp(26px, 4.4cqw, 58px);
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.03em;
+    }
+
+    .stat-label {
+      margin-top: clamp(3px, 0.45cqw, 6px);
+      color: var(--muted);
+      font-size: clamp(9px, 0.88cqw, 12px);
+      line-height: 1.4;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: clamp(3px, 0.36cqw, 5px) clamp(6px, 0.6cqw, 9px);
+      border: 1px solid rgba(45, 212, 191, 0.28);
+      border-radius: 99px;
+      color: #99f6e4;
+      background: rgba(45, 212, 191, 0.08);
+      font-size: clamp(9px, 0.82cqw, 11px);
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .tag.amber {
+      border-color: rgba(251, 191, 36, 0.34);
+      color: #fde68a;
+      background: rgba(251, 191, 36, 0.08);
+    }
+
+    .shot {
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: clamp(8px, 0.9cqw, 12px);
+      background: #020617;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+    }
+
+    .shot img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .notes {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 20;
+      max-height: 46%;
+      overflow: auto;
+      padding: clamp(12px, 1.45cqw, 20px) clamp(18px, 3.7cqw, 50px);
+      border-top: 1px solid rgba(45, 212, 191, 0.4);
+      background: rgba(2, 6, 23, 0.96);
+      color: #cbd5e1;
+      font-size: clamp(11px, 1.08cqw, 14px);
+      line-height: 1.7;
+      box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .notes strong {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--teal);
+      font-size: clamp(9px, 0.88cqw, 11px);
+      letter-spacing: 0.16em;
+    }
+
+    #pageCounter {
+      position: fixed;
+      right: 16px;
+      bottom: 12px;
+      z-index: 40;
+      padding: 4px 9px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      color: #94a3b8;
+      background: rgba(2, 6, 23, 0.84);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+    }
+
+    .hint {
+      position: fixed;
+      bottom: 12px;
+      left: 16px;
+      z-index: 40;
+      color: #64748b;
+      font-size: 11px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .flow-line {
+      position: absolute;
+      top: 50%;
+      right: -7%;
+      width: 14%;
+      height: 1px;
+      background: linear-gradient(90deg, rgba(45, 212, 191, 0.55), rgba(251, 191, 36, 0.4));
+    }
+
+    .flow-line::after {
+      content: "";
+      position: absolute;
+      top: -3px;
+      right: 0;
+      width: 7px;
+      height: 7px;
+      border-top: 1px solid rgba(251, 191, 36, 0.7);
+      border-right: 1px solid rgba(251, 191, 36, 0.7);
+      transform: rotate(45deg);
+    }
+
+    .risk-r0 { border-top-color: rgba(148, 163, 184, 0.65) !important; }
+    .risk-r1 { border-top-color: rgba(45, 212, 191, 0.8) !important; }
+    .risk-r2 { border-top-color: rgba(251, 191, 36, 0.95) !important; }
+    .risk-r3 { border-top-color: rgba(251, 113, 133, 0.95) !important; }
+
+    .code-block {
+      overflow-x: auto;
+      border: 1px solid rgba(45, 212, 191, 0.22);
+      border-radius: 8px;
+      background: rgba(2, 6, 23, 0.9);
+      color: #99f6e4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: clamp(9px, 0.92cqw, 12px);
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    @media (max-width: 767px) {
+      .nav-inner { padding: 8px 12px; }
+      .nav-subtitle { display: none; }
+      .btn-label { display: none; }
+      .btn { min-width: 34px; padding: 6px 9px; }
+
+      .deck-main {
+        align-items: flex-start;
+        padding: 10px 8px 54px;
+      }
+
+      .stage-shell { width: calc(100vw - 16px); }
+
+      .slide {
+        aspect-ratio: auto;
+        min-height: calc(100dvh - 132px);
+        max-height: none;
+        overflow-y: auto;
+        padding: 20px 16px 30px;
+      }
+
+      .slide-title { font-size: clamp(22px, 6.4cqw, 30px); }
+      .slide-sub { font-size: 12px; }
+      .bullet { font-size: 13px; line-height: 1.6; }
+      .card-title { font-size: 14px; }
+      .card-text { font-size: 11.5px; }
+      .stat-num { font-size: 34px; }
+      .stat-label { font-size: 10px; }
+      .notes { position: fixed; max-height: 42dvh; font-size: 12px; }
+      .hint { display: none; }
+      .flow-line { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .slide.active { animation: none; }
+      #progressBar { transition: none; }
+    }
+
+    @media print {
+      @page { size: A4 landscape; margin: 0; }
+
+      html, body {
+        background: #020617 !important;
+        color: #e2e8f0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .deck-nav,
+      #progressTrack,
+      #pageCounter,
+      .hint,
+      .notes {
+        display: none !important;
+      }
+
+      .deck-main {
+        display: block !important;
+        padding: 0 !important;
+      }
+
+      .stage-shell {
+        width: 100% !important;
+      }
+
+      .slide {
+        display: flex !important;
+        width: 100% !important;
+        height: 100vh !important;
+        aspect-ratio: auto !important;
+        padding: 10mm 12mm !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        overflow: hidden !important;
+        break-after: page;
+        page-break-after: always;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        animation: none !important;
+      }
+
+      .slide:last-child {
+        break-after: auto;
+        page-break-after: auto;
+      }
+
+      .slide-title { font-size: 27pt; }
+      .slide-sub { font-size: 10pt; }
+      .eyebrow { font-size: 7.5pt; }
+      .bullet { font-size: 10.5pt; }
+      .card-title { font-size: 11pt; }
+      .card-text { font-size: 8.5pt; }
+      .stat-num { font-size: 30pt; }
+      .stat-label { font-size: 8pt; }
+    }
+  </style>
+</head>
+<body>
+  <div id="progressTrack" aria-hidden="true"><div id="progressBar"></div></div>
+
+  <header class="deck-nav">
+    <div class="nav-inner">
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="brand-mark" aria-hidden="true"><i class="fa fa-bolt"></i></span>
+        <div class="min-w-0">
+          <p class="truncate text-sm font-semibold text-slate-100">AI 运营指挥中心</p>
+          <p class="nav-subtitle truncate text-[11px] text-slate-400">管理层汇报 · 现场演示版</p>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1.5" aria-label="幻灯片控制">
+        <button type="button" id="prevBtn" class="btn" aria-label="上一页" title="上一页（←）">
+          <i class="fa fa-chevron-left" aria-hidden="true"></i>
+          <span class="btn-label">上一页</span>
+        </button>
+        <button type="button" id="nextBtn" class="btn" aria-label="下一页" title="下一页（→ 或空格）">
+          <span class="btn-label">下一页</span>
+          <i class="fa fa-chevron-right" aria-hidden="true"></i>
+        </button>
+        <button type="button" id="notesBtn" class="btn" aria-label="显示或隐藏讲稿" aria-pressed="false" title="显示/隐藏讲稿（N）">
+          <i class="fa fa-comment-o" aria-hidden="true"></i>
+          <span class="btn-label">讲稿 <span class="kbd">N</span></span>
+        </button>
+        <button type="button" id="fullBtn" class="btn" aria-label="全屏显示" aria-pressed="false" title="全屏（F）">
+          <i class="fa fa-expand" aria-hidden="true"></i>
+          <span class="btn-label">全屏 <span class="kbd">F</span></span>
+        </button>
+        <button type="button" id="printBtn" class="btn" aria-label="打印幻灯片" title="打印或导出 PDF">
+          <i class="fa fa-print" aria-hidden="true"></i>
+          <span class="btn-label">打印</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="deck-main" id="deck">
+    <div class="stage-shell">
+
+      <!-- 第 1 页 · 封面 -->
+      <section class="slide active" data-index="0" role="group" aria-roledescription="幻灯片" aria-label="第 1 页，共 10 页：封面" tabindex="0">
+        <div class="grid flex-1 grid-cols-1 items-center gap-6 md:grid-cols-[1.05fr_0.95fr] md:gap-8">
+          <div>
+            <p class="eyebrow">COMMERCE OPERATIONS COPILOT</p>
+            <h1 class="text-[clamp(30px,4.9cqw,66px)] font-bold leading-[1.06] tracking-tight text-white">
+              AI 运营<br class="md:hidden">指挥中心
+            </h1>
+            <p class="mt-3 text-[clamp(16px,2.05cqw,28px)] font-medium text-teal-300">
+              一句话，指挥一支 AI 运营团队
+            </p>
+            <p class="mt-4 max-w-xl text-[clamp(11px,1.18cqw,15px)] leading-relaxed text-slate-400">
+              从意图识别到受控执行，再到人工审批。把 AI 能力收进一条可讲、可控、可验收的业务链。
+            </p>
+            <div class="mt-5 flex flex-wrap gap-2">
+              <span class="tag">7 条工作流</span>
+              <span class="tag">8+1 个 Agent</span>
+              <span class="tag">16 项工具</span>
+            </div>
+            <p class="mt-5 text-[clamp(9px,0.9cqw,12px)] text-slate-500">
+              演示版 · 固定数据 · 不调用真实模型
+            </p>
+          </div>
+
+          <figure class="m-0">
+            <div class="shot aspect-[16/9]">
+              <img src="assets/demo-home.png" alt="AI 运营指挥中心首屏，左侧一键指令、中间对话区、右侧编排视图">
+            </div>
+            <figcaption class="mt-2 flex items-center justify-between text-[clamp(9px,0.85cqw,11px)] text-slate-500">
+              <span>现场演示入口 /copilot</span>
+              <span>1440 × 900</span>
+            </figcaption>
+          </figure>
+        </div>
+        <aside class="notes" hidden>
+          <strong>讲稿</strong>
+          各位看到的不是又一个看板，也不是只会聊天的助手。它要做的事情很具体：你说一句话，它自己拆任务、调工具、出素材，并在写进正式数据之前停下来等你确认。接下来十分钟，我们看它怎么接活、怎么干活、怎么收口。
+        </aside>
+      </section>
+
+      <!-- 第 2 页 · 现状 -->
+      <section class="slide" data-index="1" role="group" aria-roledescription="幻灯片" aria-label="第 2 页，共 10 页：现状" tabindex="0">
+        <header class="slide-head">
+          <p class="eyebrow">01 · 现状</p>
+          <h2 class="slide-title">工具越来越多，执行链却还是断的</h2>
+          <p class="slide-sub">团队不缺工具，缺的是把判断、生产、投放和写入串起来的那条线。</p>
+        </header>
+
+        <div class="mt-[clamp(14px,2cqw,28px)] grid flex-1 grid-cols-1 content-center gap-3 md:grid-cols-3 md:gap-4">
+          <article class="card flex min-h-[clamp(190px,23cqw,300px)] flex-col justify-center border-t-2 border-t-rose-400/70 p-4 md:p-5">
+            <div class="mb-3 flex items-center justify-between">
+              <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-400/10 text-rose-300"><i class="fa fa-th-large" aria-hidden="true"></i></span>
+              <span class="font-mono text-[clamp(9px,0.85cqw,11px)] text-slate-500">01</span>
+            </div>
+            <h3 class="card-title">工具多，数据靠人搬</h3>
+            <p class="card-text">选品、素材、投放、库存各用一套，同一个判断要在几个页面之间来回复制。</p>
+          </article>
+          <article class="card flex min-h-[clamp(190px,23cqw,300px)] flex-col justify-center border-t-2 border-t-amber-300/80 p-4 md:p-5">
+            <div class="mb-3 flex items-center justify-between">
+              <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-300/10 text-amber-300"><i class="fa fa-chain-broken" aria-hidden="true"></i></span>
+              <span class="font-mono text-[clamp(9px,0.85cqw,11px)] text-slate-500">02</span>
+            </div>
+            <h3 class="card-title">执行链断，靠人接力</h3>
+            <p class="card-text">从看见问题到真正落地，中间要找人、等回复、改方案，慢一步就错过窗口。</p>
+          </article>
+          <article class="card flex min-h-[clamp(190px,23cqw,300px)] flex-col justify-center border-t-2 border-t-teal-300/80 p-4 md:p-5">
+            <div class="mb-3 flex items-center justify-between">
+              <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-300/10 text-teal-300"><i class="fa fa-shield" aria-hidden="true"></i></span>
+              <span class="font-mono text-[clamp(9px,0.85cqw,11px)] text-slate-500">03</span>
+            </div>
+            <h3 class="card-title">AI 结果不敢直接用</h3>
+            <p class="card-text">给结论容易，写进业务系统却没人敢直接签字：写错了谁负责，事后怎么查。</p>
+          </article>
+        </div>
+
+        <div class="mt-3 flex items-center gap-3 rounded-lg border border-teal-400/25 bg-teal-400/[0.06] px-4 py-3">
+          <i class="fa fa-lightbulb-o text-teal-300" aria-hidden="true"></i>
+          <p class="m-0 text-[clamp(11px,1.12cqw,15px)] leading-snug text-slate-200">
+            管理层要的不是更多报表，而是一条<strong class="text-teal-300">能跑通、能叫停</strong>的执行链。
+          </p>
+        </div>
+
+        <aside class="notes" hidden>
+          <strong>讲稿</strong>
+          现在的运营团队不缺工具，缺的是把这些工具串起来的那条线。一个判断从看见问题、做素材、开投放，到最后写进系统，中间要换好几个页面、找好几个人。更关键的是，AI 给的建议再漂亮，只要没人敢让它直接落库，它就还停在聊天框里。
+        </aside>
+      </section>
+
+      <!-- 第 3 页 · 解法 -->
+      <section class="slide" data-index="2" role="group" aria-roledescription="幻灯片" aria-label="第 3 页，共 10 页：解法" tabindex="0">
+        <header class="slide-head">
+          <p class="eyebrow">02 · 解法</p>
+          <h2 class="slide-title">一句话 → 受控工作流 → 专业 Agent → 可审批结果</h2>
+          <p class="slide-sub">把“会聊天”变成“能执行”，再把“能执行”收进“可控制”。</p>
+        </header>
+
+        <div class="mt-[clamp(14px,2cqw,26px)] grid flex-1 grid-cols-1 content-center gap-3 md:grid-cols-4 md:gap-4">
+          <article class="card relative flex min-h-[clamp(170px,20cqw,260px)] flex-col justify-center p-4">
+            <p class="text-[clamp(10px,1.1cqw,14px)] font-mono text-teal-300">01</p>
+            <h3 class="card-title mt-2">一句话</h3>
+            <p class="card-text">用自然语言说清目标，不用先学工具，也不用记菜单。</p>
+            <span class="flow-line" aria-hidden="true"></span>
+          </article>
+          <article class="card relative flex min-h-[clamp(170px,20cqw,260px)] flex-col justify-center p-4">
+            <p class="text-[clamp(10px,1.1cqw,14px)] font-mono text-teal-300">02</p>
+            <h3 class="card-title mt-2">受控工作流</h3>
+            <p class="card-text">协调 Agent 只从 7 条已注册流程里选路，不自由拼装。</p>
+            <span class="flow-line" aria-hidden="true"></span>
+          </article>
+          <article class="card relative flex min-h-[clamp(170px,20cqw,260px)] flex-col justify-center p-4">
+            <p class="text-[clamp(10px,1.1cqw,14px)] font-mono text-teal-300">03</p>
+            <h3 class="card-title mt-2">专业 Agent</h3>
+            <p class="card-text">8 个角色分工执行，16 项工具按风险等级放行。</p>
+            <span class="flow-line" aria-hidden="true"></span>
+          </article>
+          <article class="card flex min-h-[clamp(170px,20cqw,260px)] flex-col justify-center border border-amber-300/40 p-4 shadow-[0_0_26px_rgba(251,191,36,0.08)]">
+            <p class="text-[clamp(10px,1.1cqw,14px)] font-mono text-amber-300">04</p>
+            <h3 class="card-title mt-2">可审批结果</h3>
+            <p class="card-text">R2/R3 停下等人确认，批准后才写入正式业务对象。</p>
+          </article>
+        </div>
+
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p class="m-0 text-[clamp(11px,1.12cqw,15px)] text-slate-300">
+            AI 干到最后一厘米，<strong class="text-amber-300">落笔由人签</strong>。
+          </p>
+          <span class="tag amber"><i class="fa fa-lock" aria-hidden="true"></i> R2 / R3 人工闸门</span>
+        </div>
+
+        <aside class="notes" hidden>
+          <strong>讲稿</strong>
+          我们把这套东西收成四段。第一段是你说一句话；第二段是系统在已经注册好的流程里选一条，不乱拼；第三段是几个专业角色依次接手；第四段最关键，凡是写正式数据、动库存这类动作，它必须停下来等人点头。这样 AI 可以干到最后一厘米，但最后落笔仍然是人。
+        </aside>
+      </section>
+
+      <!-- 第 4 页 · 编排 -->
+      <section class="slide" data-index="3" role="group" aria-roledescription="幻灯片" aria-label="第 4 页，共 10 页：编排" tabindex="0">
+        <header class="slide-head">
+          <p class="eyebrow">03 · 编排</p>
+          <h2 class="slide-title">一个协调 Agent 选路，八个专业角色干活</h2>
+          <p class="slide-sub">流程版本化、工具注册制、运行留事件，不靠临时拼装。</p>
+        </header>
+
+        <div class="mt-[clamp(10px,1.6cqw,22px)] grid flex-1 grid-cols-1 items-center gap-4 md:grid-cols-[0.95fr_1.05fr] md:gap-6">
+          <div class="flex h-full flex-col justify-center gap-3">
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="card px-2 py-3">
+                <p class="stat-num text-teal-300">7</p>
+                <p class="stat-label">条版本化工作流</p>
+              </div>
+              <div class="card px-2 py-3">
+                <p class="stat-num text-teal-300">8+1</p>
+                <p class="stat-label">专业 + 协调 Agent</p>
+              </div>
+              <div class="card px-2 py-3">
+                <p class="stat-num text-teal-300">16</p>
+                <p class="stat-label">项注册工具</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+              <span class="tag">商品诊断</span>
+              <span class="tag">创意素材</span>
+              <span class="tag">库存巡检</span>
+              <span class="tag">投放实验</span>
+              <span class="tag">周期复盘</span>
+              <span class="tag">竞品监控</span>
+              <span class="tag">全店巡检</span>
+            </div>
+
+            <ul class="m-0 list-none space-y-2 p-0">
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>协调 Agent 只判断该走哪条路，不直接执行。</span></li>
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>专业 Agent 按角色白名单接活，每步带工具名与风险等级。</span></li>
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>质量分、风险与耗时同步可见，事后可回看运行事件。</span></li>
+            </ul>
+          </div>
+
+          <figure class="m-0">
+            <div class="shot aspect-[1440/900] max-h-[clamp(220px,36cqw,430px)]">
+              <img src="assets/orchestration.png" alt="编排视图显示当前工作流、协调与专业 Agent 角色链、质量分 94、风险 R2 与耗时" loading="lazy">
+            </div>
+            <figcaption class="mt-2 text-[clamp(9px,0.85cqw,11px)] text-slate-500">
+              编排视图：角色链、质量分、风险等级、耗时同步更新
+            </figcaption>
+          </figure>
+        </div>
+
+        <aside class="notes" hidden>
+          <strong>讲稿</strong>
+          这一页是骨架。左边是用户的一句话，右边是七条已经版本化的工作流。中间的协调 Agent 只做一件事：判断这句话该走哪条路，它不直接干活。真正执行的是八个专业角色，每一步用了什么工具、什么风险等级、花了多久，右边这条编排视图都写着。
+        </aside>
+      </section>
+
+      <!-- 第 5 页 · 演示一 -->
+      <section class="slide" data-index="4" role="group" aria-roledescription="幻灯片" aria-label="第 5 页，共 10 页：现场演示一，创意素材" tabindex="0">
+        <header class="slide-head">
+          <p class="eyebrow">04 · 现场演示一</p>
+          <h2 class="slide-title">一句话，主图和短视频直接出现在对话里</h2>
+          <p class="slide-sub">从一句口语需求，到可预览的图片与视频，中间不用切工具。</p>
+        </header>
+
+        <div class="mt-[clamp(8px,1.4cqw,18px)] grid flex-1 grid-cols-1 items-center gap-4 md:grid-cols-[0.78fr_1.22fr] md:gap-6">
+          <div class="flex flex-col justify-center gap-3">
+            <div class="rounded-lg border border-teal-400/25 bg-teal-400/[0.06] px-3 py-2.5">
+              <p class="m-0 text-[clamp(9px,0.82cqw,11px)] font-semibold tracking-wider text-teal-300">一键指令示例</p>
+              <p class="m-0 mt-1 text-[clamp(12px,1.22cqw,16px)] leading-snug text-slate-100">给冷萃咖啡做一套主图和 5 秒短视频</p>
+            </div>
+            <ul class="m-0 list-none space-y-2 p-0">
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>命中「创意与素材生产」，置信度 96%。</span></li>
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>协调 → 创意策略 → 素材生产 → 质量合规，四步依次完成。</span></li>
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>主图与视频直接进对话，可预览、可播放。</span></li>
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>质量复核 92 分，3 项检查通过。</span></li>
+            </ul>
+            <p class="m-0 text-[clamp(10px,1cqw,13px)] leading-snug text-slate-400">
+              <i class="fa fa-check-circle text-teal-300" aria-hidden="true"></i>
+              这一步是 R1 草稿，不改正式数据，可以放心跑。
+            </p>
+          </div>
+
+          <figure class="m-0">
+            <div class="shot aspect-[1440/900]">
+              <img src="assets/creative-result.png" alt="创意素材演示结果：对话内出现可播放短视频与主图，右侧编排链四步完成" loading="lazy">
+            </div>
+            <figcaption class="mt-2 flex items-center justify-between text-[clamp(9px,0.85cqw,11px)] text-slate-500">
+              <span>对话内直接产出主图与短视频</span>
+              <span>R1 · 无需人工审批</span>
+            </figcaption>
+          </figure>
+        </div>
+
+        <aside class="notes" hidden>
+          <strong>讲稿</strong>
+          先看速度。我只说一句：给冷萃咖啡做一套主图和五秒短视频。它先判断这是创意生产意图，再从七条工作流里选一条，然后几个角色依次接手，图和视频直接摆到我面前。每一步用了什么工具、什么风险等级，画面上都写着。因为这一步只出草稿，不碰正式数据，所以可以放心让它跑。
+        </aside>
+      </section>
+
+      <!-- 第 6 页 · 演示二 -->
+      <section class="slide" data-index="5" role="group" aria-roledescription="幻灯片" aria-label="第 6 页，共 10 页：现场演示二，商品诊断" tabindex="0">
+        <header class="slide-head">
+          <p class="eyebrow">05 · 现场演示二</p>
+          <h2 class="slide-title">结论先跑完，写入前停一下</h2>
+          <p class="slide-sub">R2 审批闸门：AI 把活干到最后一厘米，批准后才落笔。</p>
+        </header>
+
+        <div class="mt-[clamp(8px,1.4cqw,18px)] grid flex-1 grid-cols-1 items-center gap-4 md:grid-cols-[1.18fr_0.82fr] md:gap-6">
+          <figure class="m-0">
+            <div class="shot aspect-[1440/900]">
+              <img src="assets/approval.png" alt="商品诊断审批通过后的写入完成状态，右侧显示风险 R2、质量分 94、诊断指标与素材" loading="lazy">
+            </div>
+            <figcaption class="mt-2 flex items-center justify-between text-[clamp(9px,0.85cqw,11px)] text-slate-500">
+              <span>批准后：写入完成，诊断与方案展开</span>
+              <span>R2 · 人工确认</span>
+            </figcaption>
+          </figure>
+
+          <div class="flex flex-col justify-center gap-3">
+            <div class="rounded-lg border border-amber-300/40 bg-amber-300/[0.07] px-3 py-2.5">
+              <p class="m-0 flex items-center gap-2 text-[clamp(10px,0.9cqw,12px)] font-semibold tracking-wider text-amber-300">
+                <i class="fa fa-lock" aria-hidden="true"></i> R2 审批闸门
+              </p>
+              <p class="m-0 mt-1 text-[clamp(11px,1.08cqw,14px)] leading-snug text-slate-200">
+                写入诊断 1 条 + 创意方案 3 条 · 24 小时有效
+              </p>
+            </div>
+            <ul class="m-0 list-none space-y-2 p-0">
+              <li class="bullet amber"><span class="dot" aria-hidden="true"></span><span>命中「商品诊断与优化」，置信度 94%。</span></li>
+              <li class="bullet amber"><span class="dot" aria-hidden="true"></span><span>点「批准并写入」，闸门才放行，出现写入完成。</span></li>
+              <li class="bullet amber"><span class="dot" aria-hidden="true"></span><span>批准后展开：CTR 预计 +18.6%、3 套待测主图。</span></li>
+              <li class="bullet amber"><span class="dot" aria-hidden="true"></span><span>诊断置信度 94%，质量复核 94 分。</span></li>
+            </ul>
+            <p class="m-0 text-[clamp(12px,1.25cqw,16px)] font-medium text-slate-100">
+              停这一下不是卡顿，是设计。
+            </p>
+          </div>
+        </div>
+
+        <aside class="notes" hidden>
+          <strong>讲稿</strong>
+          这一条更能说明问题。它先把过程跑完，然后停在黄色审批卡上。卡上写得很清楚：要写诊断一条、方案三条，有效期二十四小时。我点批准，闸门才放行，完整的诊断结论和三套方案才摊开。停这一下不是系统慢，而是我们故意留的签字环节：AI 可以给判断，但写进业务得人负责。
+        </aside>
+      </section>
+
+      <!-- 第 7 页 · 可控 -->
+      <section class="slide" data-index="6" role="group" aria-roledescription="幻灯片" aria-label="第 7 页，共 10 页：可控" tabindex="0">
+        <header class="slide-head">
+          <p class="eyebrow">06 · 可控</p>
+          <h2 class="slide-title">风险分级、人工审批、全程可回看</h2>
+          <p class="slide-sub">不是靠“相信模型”，而是靠规则和闸门把风险关在笼子里。</p>
+        </header>
+
+        <div class="mt-[clamp(12px,1.8cqw,24px)] grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3">
+          <article class="card risk-r0 border-t-2 p-3">
+            <p class="m-0 font-mono text-[clamp(11px,1.05cqw,14px)] font-bold text-slate-300">R0</p>
+            <h3 class="card-title mt-1">只读</h3>
+            <p class="card-text">查询、汇总、看数据，自动放行。</p>
+          </article>
+          <article class="card risk-r1 border-t-2 p-3">
+            <p class="m-0 font-mono text-[clamp(11px,1.05cqw,14px)] font-bold text-teal-300">R1</p>
+            <h3 class="card-title mt-1">草稿</h3>
+            <p class="card-text">生成内容与素材，不落正式对象。</p>
+          </article>
+          <article class="card risk-r2 border-t-2 p-3">
+            <p class="m-0 font-mono text-[clamp(11px,1.05cqw,14px)] font-bold text-amber-300">R2</p>
+            <h3 class="card-title mt-1">写入</h3>
+            <p class="card-text">写正式业务对象，必须人工审批。</p>
+          </article>
+          <article class="card risk-r3 border-t-2 p-3">
+            <p class="m-0 font-mono text-[clamp(11px,1.05cqw,14px)] font-bold text-rose-300">R3</p>
+            <h3 class="card-title mt-1">高风险</h3>
+            <p class="card-text">库存、资金类动作，仅所有者可批。</p>
+          </article>
+        </div>
+
+        <div class="mt-3 grid flex-1 grid-cols-1 content-center gap-2.5 md:grid-cols-3">
+          <div class="rounded-lg border border-slate-700/60 bg-slate-900/50 px-3 py-2.5">
+            <p class="m-0 text-[clamp(12px,1.15cqw,15px)] font-semibold text-slate-100"><i class="fa fa-user-check mr-1 text-teal-300" aria-hidden="true"></i> 人工审批</p>
+            <p class="m-0 mt-1 text-[clamp(10px,0.95cqw,12px)] leading-snug text-slate-400">批准、驳回、过期三种状态，决定权在人。</p>
+          </div>
+          <div class="rounded-lg border border-slate-700/60 bg-slate-900/50 px-3 py-2.5">
+            <p class="m-0 text-[clamp(12px,1.15cqw,15px)] font-semibold text-slate-100"><i class="fa fa-history mr-1 text-teal-300" aria-hidden="true"></i> 运行事件</p>
+            <p class="m-0 mt-1 text-[clamp(10px,0.95cqw,12px)] leading-snug text-slate-400">每一步都有记录，事后能回看、能解释。</p>
+          </div>
+          <div class="rounded-lg border border-slate-700/60 bg-slate-900/50 px-3 py-2.5">
+            <p class="m-0 text-[clamp(12px,1.15cqw,15px)] font-semibold text-slate-100"><i class="fa fa-check-square-o mr-1 text-teal-300" aria-hidden="true"></i> 三道校验</p>
+            <p class="m-0 mt-1 text-[clamp(10px,0.95cqw,12px)] leading-snug text-slate-400">角色白名单、工具风险等级、工作区归属。</p>
+          </div>
+        </div>
+
+        <p class="mt-2.5 text-[clamp(9px,0.86cqw,11px)] leading-snug text-slate-500">
+          说明：演示版审批为页面内闭环；真实版本才写正式对象并保留审计记录。
+        </p>
+
+        <aside class="notes" hidden>
+          <strong>讲稿</strong>
+          管理层最关心的不是它有多聪明，而是它会不会闯祸。我们把动作分成四级：只读的自动放行，出草稿的可以跑，写正式数据的必须人批，动库存和资金的只有所有者能批。工具放行前还要过三道校验：角色对不对、风险等级够不够、数据属不属于这个工作区。跑完也不是一句“已完成”，每一步都有运行事件，事后能查。
+        </aside>
+      </section>
+
+      <!-- 第 8 页 · 规模与验收 -->
+      <section class="slide" data-index="7" role="group" aria-roledescription="幻灯片" aria-label="第 8 页，共 10 页：规模与验收" tabindex="0">
+        <header class="slide-head">
+          <p class="eyebrow">07 · 规模与验收</p>
+          <h2 class="slide-title">不是概念页，是跑通过的版本</h2>
+          <p class="slide-sub">接口、素材、路由、浏览器四条线都有可重复的验收记录。</p>
+        </header>
+
+        <div class="mt-[clamp(12px,1.7cqw,22px)] grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3">
+          <div class="card px-3 py-3 md:px-4">
+            <p class="stat-num text-teal-300">88</p>
+            <p class="stat-label">个接口，与真实后端逐条对齐</p>
+          </div>
+          <div class="card px-3 py-3 md:px-4">
+            <p class="stat-num text-teal-300">13</p>
+            <p class="stat-label">个素材：6 张主图 + 7 段视频</p>
+          </div>
+          <div class="card px-3 py-3 md:px-4">
+            <p class="stat-num text-amber-300">30/30</p>
+            <p class="stat-label">条自然语言指令路由命中</p>
+          </div>
+          <div class="card px-3 py-3 md:px-4">
+            <p class="stat-num text-amber-300">16/16</p>
+            <p class="stat-label">项浏览器检查通过，0 失败</p>
+          </div>
+        </div>
+
+        <div class="mt-[clamp(12px,1.7cqw,22px)] grid flex-1 grid-cols-1 items-center gap-4 md:grid-cols-[1.06fr_0.94fr] md:gap-6">
+          <ul class="m-0 list-none space-y-2.5 p-0">
+            <li class="bullet"><span class="dot" aria-hidden="true"></span><span>API 契约：88 条与真实后端逐条对齐，多一条或少一条都会失败。</span></li>
+            <li class="bullet"><span class="dot" aria-hidden="true"></span><span>素材：13 个图片与视频随镜像分发，逐一可访问。</span></li>
+            <li class="bullet"><span class="dot" aria-hidden="true"></span><span>路由：30 条口语化指令覆盖 7 条工作流，全部命中。</span></li>
+            <li class="bullet"><span class="dot" aria-hidden="true"></span><span>浏览器：16 项检查通过，0 失败、0 跳过、无控制台报错。</span></li>
+            <li class="bullet amber"><span class="dot" aria-hidden="true"></span><span class="text-slate-400">说明：以上为固定数据结果，不代表真实店铺经营效果。</span></li>
+          </ul>
+
+          <figure class="m-0">
+            <div class="shot aspect-[1440/900] max-h-[clamp(160px,26cqw,320px)]">
+              <img src="assets/one-click.png" alt="一键演示完成态：自动批准并显示任务完成" loading="lazy">
+            </div>
+            <figcaption class="mt-1.5 text-[clamp(9px,0.85cqw,11px)] text-slate-500">
+              一键演示：自动跑完并自动批准，作为验收佐证
+            </figcaption>
+          </figure>
+        </div>
+
+        <aside class="notes" hidden>
+          <strong>讲稿</strong>
+          这不是一张概念图，是一个跑通过的版本。后端有八十八个接口，和真实后端逐条对齐；素材十三件，全部随镜像走；三十条口语化指令，路由全部命中；浏览器端的十六项检查全部通过，没有控制台报错。需要说明的是，这些结果都来自固定数据，它证明的是骨架和交互，不是真实店铺的经营效果。
+        </aside>
+      </section>
+
+      <!-- 第 9 页 · 部署 -->
+      <section class="slide" data-index="8" role="group" aria-roledescription="幻灯片" aria-label="第 9 页，共 10 页：部署" tabindex="0">
+        <header class="slide-head">
+          <p class="eyebrow">08 · 部署</p>
+          <h2 class="slide-title">一个文件、一个端口、零外部依赖</h2>
+          <p class="slide-sub">现场演示不靠外网，云上部署也不用先准备一整套中间件。</p>
+        </header>
+
+        <div class="mt-[clamp(12px,1.8cqw,24px)] grid flex-1 grid-cols-1 items-center gap-4 md:grid-cols-[1.08fr_0.92fr] md:gap-6">
+          <div class="flex flex-col justify-center gap-3">
+            <div class="code-block px-3 py-2.5"><code>docker compose -f docker-compose.cloud.yml up -d --build</code></div>
+            <ul class="m-0 list-none space-y-2 p-0">
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>只暴露 Web 的 <strong class="text-slate-100">80</strong> 端口，API 不发布宿主端口。</span></li>
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>图片、视频与接口由 Next.js 反向代理到内网。</span></li>
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>固定数据随容器，重启回到初始快照。</span></li>
+              <li class="bullet"><span class="dot" aria-hidden="true"></span><span>13 个素材随镜像分发，不依赖外网或对象存储。</span></li>
+            </ul>
+            <p class="m-0 text-[clamp(10px,0.96cqw,12px)] text-slate-400">
+              安全组只需放行 80（或自定义的 <code class="text-teal-300">WEB_PORT</code>）。
+            </p>
+          </div>
+
+          <div class="card flex flex-col gap-2 p-3">
+            <p class="m-0 text-center text-[clamp(10px,0.92cqw,12px)] font-semibold tracking-wider text-slate-400">访问链路</p>
+            <div class="rounded-lg border border-slate-700/70 bg-slate-950/70 px-3 py-2 text-center">
+              <p class="m-0 text-[clamp(11px,1.05cqw,14px)] font-medium text-slate-100"><i class="fa fa-globe mr-1 text-teal-300" aria-hidden="true"></i> 浏览器</p>
+            </div>
+            <p class="m-0 text-center text-teal-400" aria-hidden="true"><i class="fa fa-arrow-down"></i></p>
+            <div class="rounded-lg border border-teal-400/35 bg-teal-400/[0.07] px-3 py-2 text-center">
+              <p class="m-0 text-[clamp(11px,1.05cqw,14px)] font-medium text-teal-200">Web · 80 端口</p>
+              <p class="m-0 text-[clamp(9px,0.82cqw,11px)] text-slate-400">页面 + 反向代理</p>
+            </div>
+            <p class="m-0 text-center text-teal-400" aria-hidden="true"><i class="fa fa-arrow-down"></i></p>
+            <div class="rounded-lg border border-slate-700/70 bg-slate-950/70 px-3 py-2 text-center">
+              <p class="m-0 text-[clamp(11px,1.05cqw,14px)] font-medium text-slate-100">API · 内网 8000</p>
+              <p class="m-0 text-[clamp(9px,0.82cqw,11px)] text-slate-400">固定数据 · 进程内状态</p>
+            </div>
+            <p class="m-0 text-center text-slate-500" aria-hidden="true"><i class="fa fa-arrow-down"></i></p>
+            <div class="rounded-lg border border-amber-300/30 bg-amber-300/[0.05] px-3 py-2 text-center">
+              <p class="m-0 text-[clamp(10px,0.95cqw,13px)] text-amber-200"><i class="fa fa-database mr-1" aria-hidden="true"></i> 固定数据 + 13 个素材</p>
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes" hidden>
+          <strong>讲稿</strong>
+          部署这件事我们尽量做减法。一个编排文件、一条命令，服务器上只开八十端口，后端接口和素材都从 Web 反代进去，安全组不用再放行一堆端口。数据和素材都在容器里，重启就回到初始快照，现场演示不怕被点乱，也不依赖外网。
+        </aside>
+      </section>
+
+      <!-- 第 10 页 · 价值与下一步 -->
+      <section class="slide" data-index="9" role="group" aria-roledescription="幻灯片" aria-label="第 10 页，共 10 页：价值与下一步" tabindex="0">
+        <header class="slide-head">
+          <p class="eyebrow">09 · 价值与下一步</p>
+          <h2 class="slide-title">先把骨架跑通，再换真实数据</h2>
+          <p class="slide-sub">演示版证明的是链路与控制方式，不是最终的经营效果。</p>
+        </header>
+
+        <div class="mt-[clamp(12px,1.8cqw,24px)] grid grid-cols-1 gap-2.5 md:grid-cols-3 md:gap-3">
+          <article class="card border-t-2 border-t-teal-300/80 p-4">
+            <p class="m-0 text-[clamp(12px,1.2cqw,16px)] font-semibold text-teal-200"><i class="fa fa-bolt mr-1" aria-hidden="true"></i> 效率</p>
+            <p class="card-text mt-1.5">一句话串起判断、生产、投放，减少人肉搬运和来回切换。</p>
+          </article>
+          <article class="card border-t-2 border-t-amber-300/80 p-4">
+            <p class="m-0 text-[clamp(12px,1.2cqw,16px)] font-semibold text-amber-200"><i class="fa fa-shield mr-1" aria-hidden="true"></i> 可控</p>
+            <p class="card-text mt-1.5">R2/R3 人工闸门，运行事件可回看，出问题能叫停、能追溯。</p>
+          </article>
+          <article class="card border-t-2 border-t-slate-400/70 p-4">
+            <p class="m-0 text-[clamp(12px,1.2cqw,16px)] font-semibold text-slate-100"><i class="fa fa-cubes mr-1" aria-hidden="true"></i> 可扩展</p>
+            <p class="card-text mt-1.5">流程与工具注册制，换数据、换模型不用重做整套骨架。</p>
+          </article>
+        </div>
+
+        <div class="mt-3 grid flex-1 grid-cols-1 content-center gap-2.5 md:grid-cols-[1fr_1fr]">
+          <div class="rounded-lg border border-slate-700/60 bg-slate-900/50 px-3 py-2.5">
+            <p class="m-0 text-[clamp(9px,0.86cqw,11px)] font-semibold tracking-wider text-teal-300">下一步 · 数据</p>
+            <p class="m-0 mt-1 text-[clamp(11px,1.1cqw,14px)] text-slate-200">接真实店铺数据，替换固定快照，保留现有接口契约。</p>
+          </div>
+          <div class="rounded-lg border border-slate-700/60 bg-slate-900/50 px-3 py-2.5">
+            <p class="m-0 text-[clamp(9px,0.86cqw,11px)] font-semibold tracking-wider text-teal-300">下一步 · 模型与治理</p>
+            <p class="m-0 mt-1 text-[clamp(11px,1.1cqw,14px)] text-slate-200">接真实模型，补权限体系与审计落库，再走向生产。</p>
+          </div>
+        </div>
+
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-700/60 pt-3">
+          <p class="m-0 text-[clamp(12px,1.3cqw,17px)] font-medium text-slate-100">
+            演示版证明骨架可行；下一步，把它接到真实经营里。
+          </p>
+          <span class="tag">谢谢 · 欢迎现场提问</span>
+        </div>
+
+        <aside class="notes" hidden>
+          <strong>讲稿</strong>
+          最后收一下。它带来的第一是效率，一句话把判断、生产、投放串起来；第二是可控，该停的地方一定停，事后还能查；第三是可扩展，流程和工具都是注册制，换数据不用重做骨架。下一步很清楚：接真实店铺数据、接真实模型，再把权限和审计落到正式系统里。今天证明的是骨架可行，接下来是把它接到真实经营里。
+        </aside>
+      </section>
+
+    </div>
+  </main>
+
+  <p class="hint" aria-hidden="true">← → 翻页 · 空格下一页 · N 讲稿 · F 全屏</p>
+  <p id="pageCounter" aria-hidden="true">01 / 10</p>
+  <p class="sr-only" aria-live="polite" id="liveRegion">第 1 页，共 10 页</p>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+      var total = slides.length;
+      var current = 0;
+      var notesVisible = false;
+
+      var prevBtn = document.getElementById("prevBtn");
+      var nextBtn = document.getElementById("nextBtn");
+      var notesBtn = document.getElementById("notesBtn");
+      var fullBtn = document.getElementById("fullBtn");
+      var printBtn = document.getElementById("printBtn");
+      var progressBar = document.getElementById("progressBar");
+      var pageCounter = document.getElementById("pageCounter");
+      var liveRegion = document.getElementById("liveRegion");
+
+      function pad(value) {
+        return value < 10 ? "0" + value : String(value);
+      }
+
+      function setNotesVisible(visible) {
+        notesVisible = visible;
+        notesBtn.setAttribute("aria-pressed", String(visible));
+        slides.forEach(function (slide, index) {
+          var notes = slide.querySelector(".notes");
+          if (!notes) return;
+          notes.hidden = !(visible && index === current);
+        });
+      }
+
+      function render(index, announce) {
+        current = Math.max(0, Math.min(total - 1, index));
+        slides.forEach(function (slide, i) {
+          var active = i === current;
+          slide.classList.toggle("active", active);
+          slide.setAttribute("aria-hidden", String(!active));
+        });
+
+        progressBar.style.width = ((current + 1) / total * 100).toFixed(2) + "%";
+        pageCounter.textContent = pad(current + 1) + " / " + pad(total);
+        prevBtn.disabled = current === 0;
+        nextBtn.disabled = current === total - 1;
+        setNotesVisible(notesVisible);
+
+        if (announce) {
+          liveRegion.textContent = "第 " + (current + 1) + " 页，共 " + total + " 页";
+        }
+
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, "", "#slide-" + (current + 1));
+        }
+      }
+
+      function go(delta) {
+        render(current + delta, true);
+      }
+
+      function toggleNotes() {
+        setNotesVisible(!notesVisible);
+      }
+
+      function toggleFullscreen() {
+        var root = document.documentElement;
+        if (!document.fullscreenElement) {
+          if (root.requestFullscreen) {
+            root.requestFullscreen().catch(function () {});
+          }
+        } else if (document.exitFullscreen) {
+          document.exitFullscreen().catch(function () {});
+        }
+      }
+
+      function syncFullscreenButton() {
+        var isFull = Boolean(document.fullscreenElement);
+        fullBtn.setAttribute("aria-pressed", String(isFull));
+        fullBtn.setAttribute("aria-label", isFull ? "退出全屏" : "全屏显示");
+      }
+
+      prevBtn.addEventListener("click", function () { go(-1); });
+      nextBtn.addEventListener("click", function () { go(1); });
+      notesBtn.addEventListener("click", toggleNotes);
+      fullBtn.addEventListener("click", toggleFullscreen);
+      printBtn.addEventListener("click", function () { window.print(); });
+      document.addEventListener("fullscreenchange", syncFullscreenButton);
+
+      document.addEventListener("keydown", function (event) {
+        var target = event.target;
+        var tag = target && target.tagName ? target.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "textarea" || tag === "select" || (target && target.isContentEditable)) {
+          return;
+        }
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+        switch (event.key) {
+          case "ArrowRight":
+          case "PageDown":
+            event.preventDefault();
+            go(1);
+            break;
+          case "ArrowLeft":
+          case "PageUp":
+            event.preventDefault();
+            go(-1);
+            break;
+          case " ":
+          case "Spacebar":
+            event.preventDefault();
+            go(1);
+            break;
+          case "n":
+          case "N":
+            event.preventDefault();
+            toggleNotes();
+            break;
+          case "f":
+          case "F":
+            event.preventDefault();
+            toggleFullscreen();
+            break;
+          case "Home":
+            event.preventDefault();
+            render(0, true);
+            break;
+          case "End":
+            event.preventDefault();
+            render(total - 1, true);
+            break;
+          default:
+            break;
+        }
+      });
+
+      var touchStartX = null;
+      var touchStartY = null;
+      document.getElementById("deck").addEventListener("touchstart", function (event) {
+        if (event.touches.length !== 1) return;
+        touchStartX = event.touches[0].clientX;
+        touchStartY = event.touches[0].clientY;
+      }, { passive: true });
+
+      document.getElementById("deck").addEventListener("touchend", function (event) {
+        if (touchStartX === null) return;
+        var touch = event.changedTouches[0];
+        var dx = touch.clientX - touchStartX;
+        var dy = touch.clientY - touchStartY;
+        touchStartX = null;
+        touchStartY = null;
+        if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)) return;
+        go(dx < 0 ? 1 : -1);
+      }, { passive: true });
+
+      var hashMatch = window.location.hash.match(/^#slide-(\d+)$/);
+      if (hashMatch) {
+        var initial = Number(hashMatch[1]) - 1;
+        if (initial >= 0 && initial < total) current = initial;
+      }
+
+      render(current, false);
+      syncFullscreenButton();
+    })();
+  </script>
+</body>
+</html>

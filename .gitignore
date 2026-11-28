@@ -14,6 +14,9 @@ uploads/
 # 演示版要随镜像分发的已生成素材需要入库；其余运行期 uploads 仍保持忽略
 !demo/api/assets/uploads/
 !demo/api/assets/uploads/**
+# Web 的 /uploads 是反向代理源码，不是运行期素材
+!web/src/app/uploads/
+!web/src/app/uploads/**
 *.tar
 *.tar.gz
 

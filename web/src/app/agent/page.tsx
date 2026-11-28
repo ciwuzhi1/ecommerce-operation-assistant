@@ -161,6 +161,10 @@ export default async function AgentCenter({ searchParams }: AgentCenterProps) {
                 </button>
               </form>
             ) : null}
+            <Link href="/copilot" className="inline-flex h-9 items-center gap-2 rounded-md bg-slate-950 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              AI 指挥中心
+            </Link>
             <Link href="/" className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
               <Home className="h-4 w-4" aria-hidden="true" />
               业务工作台

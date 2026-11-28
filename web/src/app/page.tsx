@@ -11,6 +11,7 @@ import {
   Megaphone,
   Package,
   Settings,
+  Sparkles,
   Store as StoreIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -89,6 +90,13 @@ export default async function Home({ searchParams }: HomeProps) {
     <main className="min-h-screen bg-[#f7f8fb] px-5 py-6 text-slate-950 lg:px-8">
       <div className="mx-auto flex max-w-7xl flex-col gap-6">
         <div className="flex flex-wrap justify-end gap-2">
+          <Link
+            href="/copilot"
+            className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-slate-950 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
+          >
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            AI 指挥中心
+          </Link>
           <Link
             href="/agent"
             className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-cyan-700 px-3 text-sm font-medium text-white hover:bg-cyan-800"
