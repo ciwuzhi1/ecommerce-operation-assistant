@@ -205,7 +205,7 @@ npm run dev
 
 ### 错误码
 
-HTTP 状态码语义保持不变，响应体额外带一个机器可读的 `code` 字段（[ADR-07](DesignSpec-智能化迭代.md)）：
+HTTP 状态码语义保持不变，响应体额外带一个机器可读的 `code` 字段（ADR-07）：
 
 ```json
 { "detail": "模型服务不可达或返回异常，请检查配置。", "code": "MODEL_UPSTREAM_ERROR" }
@@ -236,18 +236,35 @@ npm run build                       # 生产构建
 
 ---
 
-## 演示版（Docker，固定数据）
+## 演示版（Docker，固定数据 + AI 运营指挥中心）
 
-如果只想把整套工作台跑起来演示，不需要 MySQL / Redis / PostgreSQL，也不需要模型密钥，可切换到 `feature/docker-demo` 分支使用固定数据演示版：
+不连接 MySQL / Redis / PostgreSQL，也不需要模型密钥：88 个接口全部返回固定演示数据，6 张图片与 7 段视频随镜像分发；内置 `/copilot` 对话式多智能体指挥中心，支持 6 条一键指令与人工审批。
+
+<p align="center">
+  <img src="demo/tests/screenshots/copilot/01-copilot-title.png" width="48%" alt="AI 运营指挥中心" />
+  <img src="demo/tests/screenshots/copilot/05-one-click.png" width="48%" alt="一键演示与多 Agent 编排" />
+</p>
+<p align="center">
+  <img src="demo/tests/screenshots/1440-home.png" width="48%" alt="运营工作台首页" />
+  <img src="demo/tests/screenshots/1440-product-assets.png" width="48%" alt="图片与视频素材库" />
+</p>
 
 ```bash
+# 本机演示
+start-demo.cmd
+
+# 或 Docker Compose
 cp .env.demo.example .env.demo
 docker compose --env-file .env.demo -f docker-compose.demo.yml up -d --build
+
+# 云服务器：只暴露 Web 80 端口
+docker compose -f docker-compose.cloud.yml up -d --build
 ```
 
-打开 <http://127.0.0.1:3000>，演示账号 `owner@demo.local / demo123456`（任意非空密码均可）。演示后端共 88 个接口，写操作只改进程内状态，重启即还原。
+打开 <http://127.0.0.1:3000>（现场脚本为 `3010`），演示账号 `owner@demo.local / demo123456`（任意非空密码均可）。
 
-完整的启动方式、架构、数据地图、验收命令与限制说明见 **[README-DEMO.md](README-DEMO.md)**；演示后端模块说明见 [demo/README.md](demo/README.md)。
+更多截图见 [demo/tests/screenshots/](demo/tests/screenshots/)；完整启动方式、云部署、验收命令与限制见 **[README-DEMO.md](README-DEMO.md)**。
+
 
 
 
