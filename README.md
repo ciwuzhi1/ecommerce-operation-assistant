@@ -240,14 +240,16 @@ npm run build                       # 生产构建
 
 不连接 MySQL / Redis / PostgreSQL，也不需要模型密钥：88 个接口全部返回固定演示数据，6 张图片与 7 段视频随镜像分发；内置 `/copilot` 对话式多智能体指挥中心，支持 6 条一键指令与人工审批。
 
-<p align="center">
-  <img src="demo/tests/screenshots/copilot/01-copilot-title.png" width="48%" alt="AI 运营指挥中心" />
-  <img src="demo/tests/screenshots/copilot/05-one-click.png" width="48%" alt="一键演示与多 Agent 编排" />
-</p>
-<p align="center">
-  <img src="demo/tests/screenshots/1440-home.png" width="48%" alt="运营工作台首页" />
-  <img src="demo/tests/screenshots/1440-product-assets.png" width="48%" alt="图片与视频素材库" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/copilot-title.jpg" alt="AI 运营指挥中心" width="100%" /><br /><sub>AI 运营指挥中心</sub></td>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/copilot-one-click.jpg" alt="一键演示与多 Agent 编排" width="100%" /><br /><sub>一键演示与多 Agent 编排</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/workbench-home.jpg" alt="运营工作台首页" width="100%" /><br /><sub>运营工作台首页</sub></td>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/workbench-creative.jpg" alt="创意方案与素材库" width="100%" /><br /><sub>创意方案与素材库</sub></td>
+  </tr>
+</table>
 
 ```bash
 # 本机演示

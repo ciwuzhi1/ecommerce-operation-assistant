@@ -11,27 +11,31 @@
 
 ### AI 运营指挥中心
 
-<p align="center">
-  <img src="demo/tests/screenshots/copilot/01-copilot-title.png" width="48%" alt="AI 运营指挥中心" />
-  <img src="demo/tests/screenshots/copilot/02-script-cards.png" width="48%" alt="六条一键指令" />
-</p>
-<p align="center">
-  <img src="demo/tests/screenshots/copilot/05-one-click.png" width="48%" alt="一键演示" />
-  <img src="demo/tests/screenshots/copilot/04-approval-written.png" width="48%" alt="人工审批后写入完成" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/copilot-title.jpg" alt="AI 运营指挥中心" width="100%" /><br /><sub>AI 运营指挥中心</sub></td>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/copilot-orchestration.jpg" alt="多 Agent 步骤编排" width="100%" /><br /><sub>多 Agent 步骤编排</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/copilot-one-click.jpg" alt="一键演示" width="100%" /><br /><sub>一键演示</sub></td>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/copilot-approval.jpg" alt="审批后写入完成" width="100%" /><br /><sub>审批后写入完成</sub></td>
+  </tr>
+</table>
 
 ### 运营工作台
 
-<p align="center">
-  <img src="demo/tests/screenshots/1440-home.png" width="48%" alt="运营工作台首页" />
-  <img src="demo/tests/screenshots/1440-product-assets.png" width="48%" alt="图片与视频素材库" />
-</p>
-<p align="center">
-  <img src="demo/tests/screenshots/1440-product-ads.png" width="48%" alt="投放实验看板" />
-  <img src="demo/tests/screenshots/1440-agent.png" width="48%" alt="统一 Agent 中心" />
-</p>
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/workbench-home.jpg" alt="运营工作台首页" width="100%" /><br /><sub>运营工作台首页</sub></td>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/workbench-creative.jpg" alt="创意方案与素材库" width="100%" /><br /><sub>创意方案与素材库</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/workbench-ads.jpg" alt="投放实验看板" width="100%" /><br /><sub>投放实验看板</sub></td>
+    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/workbench-agent.jpg" alt="统一 Agent 中心" width="100%" /><br /><sub>统一 Agent 中心</sub></td>
+  </tr>
+</table>
 
-> 更多页面（登录、诊断、生成任务、设置、店铺、移动端）见 [`demo/tests/screenshots/`](demo/tests/screenshots/)。
+> 截图为统一 16:10 缩略图；完整页面（登录、诊断、生成任务、设置、店铺、移动端）见 [`demo/tests/screenshots/`](demo/tests/screenshots/)。
 
 ## 快速开始
 
