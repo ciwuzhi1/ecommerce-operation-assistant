@@ -11,31 +11,13 @@
 
 ### AI 运营指挥中心
 
-<table>
-  <tr>
-    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/copilot-title.jpg" alt="AI 运营指挥中心" width="100%" /><br /><sub>AI 运营指挥中心</sub></td>
-    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/copilot-orchestration.jpg" alt="多 Agent 步骤编排" width="100%" /><br /><sub>多 Agent 步骤编排</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/copilot-one-click.jpg" alt="一键演示" width="100%" /><br /><sub>一键演示</sub></td>
-    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/copilot-approval.jpg" alt="审批后写入完成" width="100%" /><br /><sub>审批后写入完成</sub></td>
-  </tr>
-</table>
+<img src="demo/tests/screenshots/readme/copilot-grid.jpg" alt="AI 运营指挥中心：指令、编排、一键演示与审批" width="100%" />
 
 ### 运营工作台
 
-<table>
-  <tr>
-    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/workbench-home.jpg" alt="运营工作台首页" width="100%" /><br /><sub>运营工作台首页</sub></td>
-    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/workbench-creative.jpg" alt="创意方案与素材库" width="100%" /><br /><sub>创意方案与素材库</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/workbench-ads.jpg" alt="投放实验看板" width="100%" /><br /><sub>投放实验看板</sub></td>
-    <td width="50%" align="center"><img src="demo/tests/screenshots/readme/workbench-agent.jpg" alt="统一 Agent 中心" width="100%" /><br /><sub>统一 Agent 中心</sub></td>
-  </tr>
-</table>
+<img src="demo/tests/screenshots/readme/workbench-grid.jpg" alt="运营工作台：首页、素材库、投放看板与 Agent 审批" width="100%" />
 
-> 截图为统一 16:10 缩略图；完整页面（登录、诊断、生成任务、设置、店铺、移动端）见 [`demo/tests/screenshots/`](demo/tests/screenshots/)。
+> 图片为统一 16:10 拼图，点击可查看原图；完整页面（登录、诊断、生成任务、设置、店铺、移动端）见 [`demo/tests/screenshots/`](demo/tests/screenshots/)。
 
 ## 快速开始
 
