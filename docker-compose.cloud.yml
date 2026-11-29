@@ -1,0 +1,90 @@
+name: ecommerce-operation-assistant-cloud
+
+# =============================================================================
+# 电商运营助手 · 云服务器单端口演示编排
+#
+# 用途：直接把本目录放到云服务器，一条命令启动，浏览器只访问 Web 一个端口。
+#
+#   docker compose -f docker-compose.cloud.yml up -d --build
+#
+# 默认访问：http://<服务器公网 IP>/copilot
+# 默认端口：80（如 80 被占用，在命令前加 WEB_PORT=8080，即访问 http://IP:8080/copilot）
+# 演示账号：owner@demo.local / demo123456（登录页已预填，任意非空账号也可登录）
+#
+# 为什么只有一个对外端口：
+#   - Web 内置 /uploads 与 /api/v1 反向代理（web/src/app/uploads、web/src/app/api/v1）；
+#   - 图片、视频、推广短链都由 Next.js 转发到 compose 内网的 api:8000；
+#   - api 服务不发布宿主端口，公网无需开放 8021，也不需要在构建期填写公网 IP。
+#
+# 云服务器安全组：只放行 80（或你设置的 WEB_PORT）即可。
+#
+# 构建说明：
+#   - NEXT_PUBLIC_API_BASE_URL 故意留空，让浏览器使用同源相对地址；
+#   - 基础镜像与依赖默认走国内源，可用环境变量覆盖；
+#   - 固定数据、6 张图片、7 段视频已随 demo/api 镜像分发，不依赖外部存储。
+# =============================================================================
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ---------------------------------------------------------------------------
+  # 固定数据演示 API（只在 compose 内网暴露 8000，不发布宿主端口）
+  # ---------------------------------------------------------------------------
+  api:
+    image: ecommerce-operation-assistant-demo-api:cloud
+    build:
+      context: ./demo/api
+      dockerfile: Dockerfile
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.12-slim}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    restart: unless-stopped
+    init: true
+    logging: *default-logging
+    environment:
+      DEMO_MODE: "true"
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  # ---------------------------------------------------------------------------
+  # Next.js 工作台与反向代理（唯一对外服务）
+  # ---------------------------------------------------------------------------
+  web:
+    image: ecommerce-operation-assistant-demo-web:cloud
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        # 浏览器统一走同源相对地址，图片/视频/API 由 Next 代理到 api 服务。
+        NEXT_PUBLIC_API_BASE_URL: ""
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-slim}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    restart: unless-stopped
+    init: true
+    logging: *default-logging
+    environment:
+      # BFF 与代理都走 compose 内网，不经过公网。
+      API_INTERNAL_BASE_URL: http://api:8000
+      NEXT_PUBLIC_API_BASE_URL: ""
+      PORT: "3000"
+    ports:
+      - "${WEB_PORT:-80}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s

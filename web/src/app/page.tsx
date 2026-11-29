@@ -11,6 +11,7 @@ import {
   Megaphone,
   Package,
   Settings,
+  Sparkles,
   Store as StoreIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -50,7 +51,13 @@ const workflow = [
 ];
 
 type HomeProps = {
-  searchParams?: Promise<{ platform?: string; store?: string; demo?: string }>;
+  searchParams?: Promise<{
+    platform?: string;
+    store?: string;
+    demo?: string;
+    create?: string;
+    storeStatus?: string;
+  }>;
 };
 
 /** 渲染首页页面；在服务端加载业务数据，并把交互交给对应表单或客户端组件。 */
@@ -82,22 +89,29 @@ export default async function Home({ searchParams }: HomeProps) {
   return (
     <main className="min-h-screen bg-[#f7f8fb] px-5 py-6 text-slate-950 lg:px-8">
       <div className="mx-auto flex max-w-7xl flex-col gap-6">
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Link
+            href="/copilot"
+            className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-slate-950 px-3 text-sm font-medium text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2"
+          >
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            AI 指挥中心
+          </Link>
           <Link
             href="/agent"
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-md bg-cyan-700 px-3 text-sm font-medium text-white hover:bg-cyan-800"
+            className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-cyan-700 px-3 text-sm font-medium text-white hover:bg-cyan-800"
           >
             <Bot className="h-4 w-4" aria-hidden="true" />
             Agent 中心
           </Link>
           {currentUser ? (
             <form action="/logout" method="post" className="inline-flex items-center gap-2">
-              <span className="inline-flex h-9 items-center rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600">
+              <span className="inline-flex h-9 items-center whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-600">
                 {currentUser.display_name}
               </span>
               <button
                 type="submit"
-                className="inline-flex h-9 items-center justify-center rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 退出
               </button>
@@ -105,14 +119,14 @@ export default async function Home({ searchParams }: HomeProps) {
           ) : (
             <Link
               href="/login"
-              className="inline-flex h-9 items-center justify-center rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               登录
             </Link>
           )}
           <Link
             href="/settings"
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             <Settings className="h-4 w-4" aria-hidden="true" />
             模型配置
@@ -184,6 +198,32 @@ export default async function Home({ searchParams }: HomeProps) {
         <section className={`grid gap-6 ${canEdit ? "xl:grid-cols-[360px_1fr]" : ""}`}>
           {canEdit ? (
             <div className="flex flex-col gap-6">
+              {query.storeStatus === "created" || query.storeStatus === "failed" ? (
+                <div
+                  className={`rounded-md border px-3 py-2 text-sm ${
+                    query.storeStatus === "created"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-rose-200 bg-rose-50 text-rose-700"
+                  }`}
+                >
+                  {query.storeStatus === "created"
+                    ? "店铺已创建，可以在店铺视图中继续补充商品。"
+                    : "店铺创建失败，请检查店铺名称、平台和负责人信息。"}
+                </div>
+              ) : null}
+              {query.create === "created" || query.create === "failed" ? (
+                <div
+                  className={`rounded-md border px-3 py-2 text-sm ${
+                    query.create === "created"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-rose-200 bg-rose-50 text-rose-700"
+                  }`}
+                >
+                  {query.create === "created"
+                    ? "商品已创建，可以在商品池中继续补充竞品和素材。"
+                    : "商品创建失败，请检查商品名称、平台和售价格式。"}
+                </div>
+              ) : null}
               <div className="rounded-md border border-slate-200 bg-white p-5">
                 <StoreCreateForm />
               </div>

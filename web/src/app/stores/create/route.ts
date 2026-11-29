@@ -25,8 +25,8 @@ export async function POST(request: Request) {
   });
 
   if (!response.ok) {
-    redirect("/?store=failed");
+    redirect("/?storeStatus=failed");
   }
 
-  redirect("/?store=created");
+  redirect("/?storeStatus=created");
 }

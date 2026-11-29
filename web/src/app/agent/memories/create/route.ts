@@ -41,11 +41,15 @@ export async function POST(request: Request) {
     );
     result = response.ok ? "memory-created" : await extractAgentErrorCode(response);
   }
-  const target = new URL("/agent", request.url);
+  // 用相对 Location 而不是 new URL("/agent", request.url)：开发/容器环境里
+  // request.url 的 host 可能是 localhost，绝对跳转会把 127.0.0.1 的会话 Cookie 丢掉。
+  const params = new URLSearchParams();
   if (Number.isInteger(workspaceId) && workspaceId > 0) {
-    target.searchParams.set("workspace", String(workspaceId));
+    params.set("workspace", String(workspaceId));
   }
-  target.searchParams.set("result", result);
-  target.hash = "memory";
-  return NextResponse.redirect(target, 303);
+  params.set("result", result);
+  return new NextResponse(null, {
+    status: 303,
+    headers: { Location: `/agent?${params.toString()}#memory` },
+  });
 }

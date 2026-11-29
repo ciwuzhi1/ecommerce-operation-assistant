@@ -221,6 +221,20 @@ export async function getWorkspaceStores(workspaceId: number): Promise<Store[]> 
   );
 }
 
+/** 请求后端获取运行模式（demo / 正常模式）；演示版需要按快照时间轴展示审批有效期。 */
+export async function getApiMode(): Promise<string | null> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/health`, { cache: "no-store" });
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json()) as { mode?: string };
+    return payload.mode ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** 请求后端获取model模型设置接口，统一处理认证、Workspace、错误和强类型响应。 */
 export async function getModelSettings(): Promise<ModelSettings | null> {
   try {

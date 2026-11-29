@@ -29,6 +29,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           </div>
         ) : null}
 
+        <div className="mt-5 rounded-md border border-cyan-200 bg-cyan-50 px-3 py-2 text-xs leading-5 text-cyan-800">
+          演示版：不连接数据库，任意非空邮箱与密码均可登录。推荐使用
+          <span className="mx-1 font-semibold">owner@demo.local / demo123456</span>
+          体验完整运营数据。
+        </div>
+
         <form action="/login/submit" method="post" className="mt-6 space-y-4">
           <label className="block">
             <span className="text-sm font-medium text-slate-700">邮箱</span>
@@ -36,8 +42,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               name="email"
               type="email"
               required
+              defaultValue="owner@demo.local"
               className="mt-2 h-11 w-full rounded-md border border-slate-200 px-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
-              placeholder="owner@example.com"
+              placeholder="owner@demo.local"
             />
           </label>
           <label className="block">
@@ -46,8 +53,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               name="password"
               type="password"
               required
+              defaultValue="demo123456"
               className="mt-2 h-11 w-full rounded-md border border-slate-200 px-3 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
-              placeholder="输入密码"
+              placeholder="demo123456"
             />
           </label>
           <button

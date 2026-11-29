@@ -23,7 +23,8 @@ build/
 *.tsbuildinfo
 
 # --- 本地素材与日志 ---------------------------------------------------------
-uploads/
+# 只排除上下文根目录的运行期素材；src/app/uploads 是反向代理源码，必须保留
+/uploads/
 *.log
 npm-debug.log*
 yarn-error.log*

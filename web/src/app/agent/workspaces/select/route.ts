@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   const formData = await request.formData();
   const workspaceId = Number(formData.get("workspace_id"));
   if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
-    return NextResponse.redirect(new URL("/agent?result=failed", request.url), 303);
+    return redirectRelative("/agent?result=failed");
   }
   const cookieStore = await cookies();
   cookieStore.set(WORKSPACE_COOKIE_NAME, String(workspaceId), {
@@ -16,5 +16,10 @@ export async function POST(request: Request) {
     sameSite: "lax",
     path: "/",
   });
-  return NextResponse.redirect(new URL(`/agent?workspace=${workspaceId}`, request.url), 303);
+  return redirectRelative(`/agent?workspace=${workspaceId}`);
+}
+
+/** 用相对 Location 跳回 Agent 中心，避免 request.url 的 host 与浏览器地址不一致时丢会话 Cookie。 */
+function redirectRelative(location: string) {
+  return new NextResponse(null, { status: 303, headers: { Location: location } });
 }

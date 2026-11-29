@@ -1,6 +1,8 @@
 .env
 .env.local
 .env*.local
+# 演示版本地配置：由 .env.demo.example 复制生成，含端口与公开地址，不提交
+.env.demo
 .venv/
 __pycache__/
 *.py[cod]
@@ -9,6 +11,12 @@ __pycache__/
 node_modules/
 .next/
 uploads/
+# 演示版要随镜像分发的已生成素材需要入库；其余运行期 uploads 仍保持忽略
+!demo/api/assets/uploads/
+!demo/api/assets/uploads/**
+# Web 的 /uploads 是反向代理源码，不是运行期素材
+!web/src/app/uploads/
+!web/src/app/uploads/**
 *.tar
 *.tar.gz
 

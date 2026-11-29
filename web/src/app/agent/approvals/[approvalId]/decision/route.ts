@@ -25,7 +25,7 @@ export async function POST(request: Request, context: RouteContext) {
     (WORKBENCH_DECISIONS as readonly string[]).includes(decision);
 
   if (!valid) {
-    return redirectToAgent(request, workspaceId, "failed");
+    return redirectToAgent(workspaceId, "failed");
   }
 
   // 后端审批接口接受 approve / edit_and_approve / reject 三决策；
@@ -33,7 +33,7 @@ export async function POST(request: Request, context: RouteContext) {
   let editedOutput: Record<string, unknown> | null = null;
   if (decision === "edit_and_approve") {
     if (!editedOutputText) {
-      return redirectToAgent(request, workspaceId, "APPR_EDIT_OUTPUT_REQUIRED");
+      return redirectToAgent(workspaceId, "APPR_EDIT_OUTPUT_REQUIRED");
     }
     try {
       const parsed = JSON.parse(editedOutputText);
@@ -42,7 +42,7 @@ export async function POST(request: Request, context: RouteContext) {
       }
       editedOutput = parsed as Record<string, unknown>;
     } catch {
-      return redirectToAgent(request, workspaceId, "APPR_EDIT_OUTPUT_REQUIRED");
+      return redirectToAgent(workspaceId, "APPR_EDIT_OUTPUT_REQUIRED");
     }
   }
 
@@ -58,16 +58,20 @@ export async function POST(request: Request, context: RouteContext) {
     },
   );
   const result = response.ok ? "approved" : await extractAgentErrorCode(response);
-  return redirectToAgent(request, workspaceId, result);
+  return redirectToAgent(workspaceId, result);
 }
 
 /** 重定向回 Agent 审批收件箱，并带上本次决策结果。 */
-function redirectToAgent(request: Request, workspaceId: number, result: string) {
-  const target = new URL("/agent", request.url);
+function redirectToAgent(workspaceId: number, result: string) {
+  // 用相对 Location 而不是 new URL("/agent", request.url)：开发/容器环境里
+  // request.url 的 host 可能是 localhost，绝对跳转会把 127.0.0.1 的会话 Cookie 丢掉。
+  const params = new URLSearchParams();
   if (Number.isInteger(workspaceId) && workspaceId > 0) {
-    target.searchParams.set("workspace", String(workspaceId));
+    params.set("workspace", String(workspaceId));
   }
-  target.searchParams.set("result", result);
-  target.hash = "approval-inbox";
-  return NextResponse.redirect(target, 303);
+  params.set("result", result);
+  return new NextResponse(null, {
+    status: 303,
+    headers: { Location: `/agent?${params.toString()}#approval-inbox` },
+  });
 }

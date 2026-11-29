@@ -1,0 +1,78 @@
+========================================================================================================
+Commerce Operations Assistant - fixed-data demo E2E
+Started: 2026-11-27T15:08:37+00:00
+WEB_URL=http://127.0.0.1:3020
+API_URL=http://127.0.0.1:8050
+ROOT=D:\workspace\Commerce-Operations-Assistant-demo
+Mode: docker compose preferred
+========================================================================================================
+$ C:\Program Files\Docker\Docker\resources\bin\docker.EXE compose -p eoa-e2e -f D:\workspace\Commerce-Operations-Assistant-demo\docker-compose.demo.yml up -d --force-recreate --build api web
+Waiting for web http://127.0.0.1:3020/login and api http://127.0.0.1:8050/health ...
+Services ready (api mode=demo).
+
+[ RUN  ] login + capture session cookie
+[ PASS ] 303 -> /; eo_auth_token captured
+
+[ RUN  ] home shows 5 products and 3 stores
+[ PASS ] 5 product names, 3 store names visible
+
+[ RUN  ] product 1 tabs return data
+[ PASS ] 6 tabs ok; 4 image / 4 video URLs
+
+[ RUN  ] generate diagnosis
+[ PASS ] 307 -> /products/1?tab=diagnosis&diagnosis=ok
+
+[ RUN  ] generate ad recommendation
+[ PASS ] 307 -> /products/1?tab=ads&ads=ok
+
+[ RUN  ] generate ad experiment
+[ PASS ] 307 -> /products/1?tab=ads&experiment=generated
+
+[ RUN  ] agent create task
+[ PASS ] 303 -> /agent?workspace=1&result=created#task-center
+
+[ RUN  ] agent approve pending approval
+[ PASS ] approved #202; pending before=2 after=0
+
+[ RUN  ] agent revoke memory
+[ PASS ] revoked #4; active before=4 after=3
+
+[ RUN  ] inventory inbound changes quantity
+[ PASS ] OAT-12 36 -> 41
+
+[ RUN  ] CSV template BOM/header
+[ PASS ] BFF header ok; upstream UTF-8 BOM + header ok
+
+[ RUN  ] media image/video
+[ PASS ] image image/png 151027B; video video/mp4 1366529B
+
+[ RUN  ] logout invalidates session
+[ PASS ] cookie cleared; /agent -> /login; home shows login
+$ C:\Program Files\Docker\Docker\resources\bin\docker.EXE compose -p eoa-e2e -f D:\workspace\Commerce-Operations-Assistant-demo\docker-compose.demo.yml down --remove-orphans
+[ PASS ] teardown: containers/processes stopped; ports 3020/8050 free
+
+========================================================================================================
+#   STATUS   SCENARIO                                    DETAIL
+========================================================================================================
+1   PASS     login + capture session cookie              303 -> /; eo_auth_token captured
+2   PASS     home shows 5 products and 3 stores          5 product names, 3 store names visible
+3   PASS     product 1 tabs return data                  6 tabs ok; 4 image / 4 video URLs
+4   PASS     generate diagnosis                          307 -> /products/1?tab=diagnosis&diagnosis=ok
+5   PASS     generate ad recommendation                  307 -> /products/1?tab=ads&ads=ok
+6   PASS     generate ad experiment                      307 -> /products/1?tab=ads&experiment=generated
+7   PASS     agent create task                           303 -> /agent?workspace=1&result=created#task-center
+8   PASS     agent approve pending approval              approved #202; pending before=2 after=0
+9   PASS     agent revoke memory                         revoked #4; active before=4 after=3
+10  PASS     inventory inbound changes quantity          OAT-12 36 -> 41
+11  PASS     CSV template BOM/header                     BFF header ok; upstream UTF-8 BOM + header ok
+12  PASS     media image/video                           image image/png 151027B; video video/mp4 1366529B
+13  PASS     logout invalidates session                  cookie cleared; /agent -> /login; home shows login
+14  PASS     teardown                                    containers/processes stopped; ports 3020/8050 free
+========================================================================================================
+RESULT: 14 passed, 0 failed, 0 skipped
+
+WEB_URL=http://127.0.0.1:3020
+API_URL=http://127.0.0.1:8050
+All scenarios passed.
+Log written to D:\workspace\Commerce-Operations-Assistant-demo\demo\tests\e2e\last_run.txt
+Finished: 2026-11-27T15:09:32+00:00
